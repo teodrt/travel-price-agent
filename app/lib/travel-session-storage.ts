@@ -1,0 +1,79 @@
+import {
+  createTravelSession,
+  parseTravelSession,
+  TravelSession,
+  updateTravelSession,
+} from './travel-session'
+
+export const ATLAS_SESSION_KEY = 'atlas-travel-session'
+export const LEGACY_SELECTED_TRIP_KEY = 'atlas-selected-trip'
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+type LegacySelectedTrip<TSpec, TResult> = {
+  request?: unknown
+  spec?: unknown
+  selected?: unknown
+  savedAt?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+export function loadTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+  storage: StorageLike,
+): TravelSession<TSpec, TResult, TReport> | null {
+  return parseTravelSession<TSpec, TResult, TReport>(storage.getItem(ATLAS_SESSION_KEY))
+}
+
+export function persistTravelSession<TSpec, TResult, TReport>(
+  storage: StorageLike,
+  session: TravelSession<TSpec, TResult, TReport>,
+) {
+  storage.setItem(ATLAS_SESSION_KEY, JSON.stringify(session))
+}
+
+export function clearTravelSession(storage: StorageLike) {
+  storage.removeItem(ATLAS_SESSION_KEY)
+}
+
+export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
+  storage: StorageLike,
+  now = new Date().toISOString(),
+): TravelSession<TSpec, TResult, null> | null {
+  const current = loadTravelSession<TSpec, TResult, null>(storage)
+  if (current) return current
+
+  const legacyRaw = storage.getItem(LEGACY_SELECTED_TRIP_KEY)
+  if (!legacyRaw) return null
+
+  try {
+    const legacy = JSON.parse(legacyRaw) as LegacySelectedTrip<TSpec, TResult>
+    if (!isRecord(legacy) || typeof legacy.request !== 'string' || !legacy.spec || !legacy.selected) return null
+
+    const draft = createTravelSession<TSpec, TResult, null>(legacy.request, now)
+    const restored = updateTravelSession(draft, {
+      stage: 'selected',
+      tripSpec: legacy.spec as TSpec,
+      selected: legacy.selected as TResult,
+      event: {
+        type: 'session_restored',
+        summary: 'Viaggio salvato nella versione precedente importato nella nuova sessione.',
+      },
+    }, now)
+
+    persistTravelSession(storage, restored)
+    storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
+    return restored
+  } catch {
+    return null
+  }
+}
+
+export function loadOrMigrateTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+  storage: StorageLike,
+): TravelSession<TSpec, TResult, TReport> | null {
+  return loadTravelSession<TSpec, TResult, TReport>(storage)
+    ?? migrateLegacySelectedTrip<TSpec, TResult>(storage) as TravelSession<TSpec, TResult, TReport> | null
+}
