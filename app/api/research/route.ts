@@ -18,7 +18,7 @@ const TravelResultSchema = z.object({
   pros: z.array(z.string()).max(4),
   cons: z.array(z.string()).max(4),
   sourceName: z.string(),
-  sourceUrl: z.string().url(),
+  sourceUrl: z.string(),
   confidence: z.enum(['high', 'medium', 'low'])
 })
 
@@ -48,7 +48,7 @@ Rules:
 - Deduplicate repeated offers and compare total travel value, not only headline price.
 - Rank options by the user's stated priorities. Mention trade-offs such as long layovers, separate tickets, airport transfers, baggage, location, and cancellation.
 - Do not claim that you completed a booking or accessed private account-only inventory.
-- Every result must contain a working source URL discovered during research.
+- Every result must contain a complete absolute HTTP or HTTPS source URL discovered during research.
 - Write all user-facing text in Italian.
 - searchedAt must be the current date and time in ISO-8601 format.
 
