@@ -12,7 +12,7 @@ button, textarea { font: inherit; }
 a { color: inherit; }
 
 main {
-  width: min(860px, 100%);
+  width: min(920px, 100%);
   margin: 0 auto;
   padding: calc(28px + env(safe-area-inset-top)) 18px calc(52px + env(safe-area-inset-bottom));
 }
@@ -47,25 +47,70 @@ button:disabled { opacity: .55; cursor: default; }
 .reportIntro { padding: 0 2px 5px; }
 h2 { margin: 5px 0 8px; font-size: 27px; }
 h3 { margin: 5px 0 0; font-size: 20px; }
-.assumptions, .checks, .recommendation { padding: 18px; }
-.assumptions summary { cursor: pointer; font-weight: 800; }
 ul { margin: 11px 0 0; padding-left: 20px; color: #b8c7da; line-height: 1.5; }
+
+.tripSpec, .assumptions, .checks, .recommendation, .compactCard { padding: 18px; }
+.sectionTitle { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
+.sectionTitle > strong { font-size: 22px; white-space: nowrap; }
+.specGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 15px; }
+.specGrid > div { display: grid; gap: 5px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.045); }
+.specGrid span { color: #8fa3bb; font-size: 12px; }
+.specGrid b { font-size: 14px; line-height: 1.35; }
+.specNote { margin: 14px 0 0; color: #c4d4e6; line-height: 1.5; }
+.warning { margin: 14px 0 0; padding: 12px 13px; border-radius: 13px; background: rgba(255,190,75,.11); color: #ffd795; line-height: 1.45; }
+.constraintsGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.compactCard p { color: #9eb0c5; line-height: 1.5; }
+.assumptions summary, .sources summary { cursor: pointer; font-weight: 800; }
+
 .resultList { display: grid; gap: 13px; }
-.resultCard { padding: 18px; }
+.resultCard { padding: 18px; overflow: hidden; }
+.resultCard.verified { border-color: rgba(100,223,164,.38); }
+.resultCard.partial { border-color: rgba(255,199,94,.3); }
+.resultCard.indicative { border-color: rgba(255,122,122,.22); }
 .resultHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.resultHeader strong { font-size: 24px; white-space: nowrap; }
+.resultHeader h3 { margin-top: 8px; }
+.level { display: inline-flex; margin-right: 8px; padding: 5px 8px; border-radius: 999px; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .06em; }
+.level.verified { background: rgba(78,215,145,.13); color: #86efb9; }
+.level.partial { background: rgba(255,190,75,.13); color: #ffd58c; }
+.level.indicative { background: rgba(255,106,106,.13); color: #ffadad; }
+.priceBlock { display: grid; text-align: right; gap: 4px; }
+.priceBlock strong { font-size: 22px; }
+.priceBlock span { color: #8fa3bb; font-size: 12px; }
 .resultCard > p, .recommendation p { color: #b8c7da; line-height: 1.5; }
 .why { padding: 12px 13px; border-radius: 13px; background: rgba(104,183,255,.09); color: #c9d9ea; line-height: 1.45; }
+
+.checklist { display: grid; gap: 8px; margin-top: 14px; }
+.checkRow { display: grid; grid-template-columns: 28px 1fr; gap: 9px; align-items: flex-start; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.checkRow > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 900; }
+.checkRow > div { display: grid; gap: 3px; }
+.checkRow small { color: #92a5bb; line-height: 1.4; }
+.checkRow.pass > span { background: rgba(72,215,145,.16); color: #8cf0bd; }
+.checkRow.fail > span { background: rgba(255,91,91,.15); color: #ffaaaa; }
+.checkRow.unknown > span { background: rgba(255,190,75,.14); color: #ffd58c; }
+.rejection { padding: 12px 13px; border-radius: 13px; background: rgba(255,85,85,.1); color: #ffc0c0 !important; }
+.priceDetails { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.priceDetails span { padding: 7px 9px; border-radius: 999px; background: rgba(255,255,255,.05); color: #aebfd2; font-size: 12px; }
 .prosCons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 13px; }
 .prosCons > div { display: grid; gap: 6px; padding: 12px; border-radius: 13px; background: rgba(255,255,255,.045); color: #aebfd2; font-size: 13px; }
 .prosCons b { color: white; }
-.resultCard a { display: inline-flex; margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: rgba(104,183,255,.14); color: #a9d7ff; text-decoration: none; font-weight: 900; }
+.sources { margin-top: 14px; padding-top: 13px; border-top: 1px solid rgba(255,255,255,.08); }
+.sourceItem { display: grid; gap: 4px; margin-top: 10px; padding: 10px 11px; border-radius: 12px; background: rgba(255,255,255,.035); }
+.sourceItem a { color: #a9d7ff; font-weight: 900; text-decoration: none; }
+.sourceItem span, .sourceItem small { color: #91a5bd; line-height: 1.4; }
+.sourceItem small { font-size: 11px; }
 .recommendation { border-color: rgba(137,199,255,.34); background: linear-gradient(145deg, rgba(20,45,75,.94), rgba(30,27,67,.92)); }
 .notice { color: #8192a8; font-size: 12px; line-height: 1.5; padding: 0 4px; }
 
+@media (max-width: 760px) {
+  .specGrid { grid-template-columns: 1fr 1fr; }
+  .constraintsGrid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 600px) {
-  .resultHeader { display: grid; }
-  .resultHeader strong { font-size: 22px; }
+  .resultHeader, .sectionTitle { display: grid; }
+  .priceBlock { text-align: left; }
+  .priceBlock strong { font-size: 21px; }
   .prosCons { grid-template-columns: 1fr; }
+  .specGrid { grid-template-columns: 1fr; }
   textarea { min-height: 250px; }
 }
