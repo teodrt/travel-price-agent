@@ -1,181 +1,141 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useState } from 'react'
 
-type Search = {
-  id: string
-  origin: string
-  destination: string
-  departure: string
-  returnDate: string
-  adults: number
-  rooms: number
-  directOnly: boolean
-  hotelStars: string
+type TravelResult = {
+  title: string
+  category: 'flight' | 'hotel' | 'package' | 'insight'
+  price: string | null
+  summary: string
+  whyItMatters: string
+  pros: string[]
+  cons: string[]
+  sourceName: string
+  sourceUrl: string
+  confidence: 'high' | 'medium' | 'low'
 }
 
-type Provider = {
-  name: string
-  type: 'Voli' | 'Hotel'
-  description: string
-  url: string
+type TravelReport = {
+  headline: string
+  overview: string
+  assumptions: string[]
+  results: TravelResult[]
+  recommendation: string
+  nextChecks: string[]
+  searchedAt: string
 }
 
-const STORAGE_KEY = 'travel-ai-saved-searches'
+const EXAMPLE = 'Cerca un viaggio da Barcellona a Tokyo dal 10 al 18 ottobre per 2 adulti. Budget totale €2.800. Preferisco massimo uno scalo breve, bagaglio incluso e hotel 4 stelle centrale vicino alla metro. Confronta più siti e dimmi quale combinazione offre il miglior valore.'
 
 export default function Home() {
-  const [origin, setOrigin] = useState('Barcelona')
-  const [destination, setDestination] = useState('')
-  const [departure, setDeparture] = useState('')
-  const [returnDate, setReturnDate] = useState('')
-  const [adults, setAdults] = useState(2)
-  const [rooms, setRooms] = useState(1)
-  const [directOnly, setDirectOnly] = useState(false)
-  const [hotelStars, setHotelStars] = useState('4')
-  const [searched, setSearched] = useState(false)
-  const [saved, setSaved] = useState<Search[]>([])
+  const [request, setRequest] = useState(EXAMPLE)
+  const [report, setReport] = useState<TravelReport | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) setSaved(JSON.parse(raw))
-    } catch {
-      setSaved([])
-    }
-  }, [])
-
-  const current: Search = {
-    id: `${origin}-${destination}-${departure}-${returnDate}`,
-    origin,
-    destination,
-    departure,
-    returnDate,
-    adults,
-    rooms,
-    directOnly,
-    hotelStars
-  }
-
-  const providers = useMemo<Provider[]>(() => {
-    if (!searched || !destination || !departure || !returnDate) return []
-
-    const flightText = encodeURIComponent(
-      `Flights from ${origin} to ${destination} on ${departure} return ${returnDate}${directOnly ? ' nonstop' : ''}`
-    )
-    const place = encodeURIComponent(destination)
-    const originSlug = encodeURIComponent(origin)
-    const destinationSlug = encodeURIComponent(destination)
-
-    return [
-      {
-        name: 'Google Flights',
-        type: 'Voli',
-        description: 'Vista calendario, confronto rapido e filtri completi.',
-        url: `https://www.google.com/travel/flights?q=${flightText}`
-      },
-      {
-        name: 'KAYAK',
-        type: 'Voli',
-        description: 'Secondo confronto per verificare compagnie e combinazioni diverse.',
-        url: `https://www.kayak.com/flights/${originSlug}-${destinationSlug}/${departure}/${returnDate}/${adults}adults${directOnly ? '?fs=stops=0' : ''}`
-      },
-      {
-        name: 'Booking.com',
-        type: 'Hotel',
-        description: `${hotelStars}+ stelle, ${rooms} camera${rooms > 1 ? 'e' : ''}, ${adults} ospiti.`,
-        url: `https://www.booking.com/searchresults.html?ss=${place}&checkin=${departure}&checkout=${returnDate}&group_adults=${adults}&no_rooms=${rooms}&nflt=class%3D${hotelStars}`
-      },
-      {
-        name: 'Google Hotels',
-        type: 'Hotel',
-        description: 'Controllo posizione, quartiere e confronto prezzi hotel.',
-        url: `https://www.google.com/travel/hotels/${place}?q=${place}%20hotels&checkin=${departure}&checkout=${returnDate}`
-      }
-    ]
-  }, [searched, origin, destination, departure, returnDate, adults, rooms, directOnly, hotelStars])
-
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSearched(true)
-    setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth' }), 50)
-  }
+    setLoading(true)
+    setError('')
+    setReport(null)
 
-  function saveSearch() {
-    const next = [current, ...saved.filter((item) => item.id !== current.id)].slice(0, 8)
-    setSaved(next)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  }
-
-  function loadSearch(item: Search) {
-    setOrigin(item.origin)
-    setDestination(item.destination)
-    setDeparture(item.departure)
-    setReturnDate(item.returnDate)
-    setAdults(item.adults)
-    setRooms(item.rooms)
-    setDirectOnly(item.directOnly)
-    setHotelStars(item.hotelStars)
-    setSearched(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-  function removeSearch(id: string) {
-    const next = saved.filter((item) => item.id !== id)
-    setSaved(next)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    try {
+      const response = await fetch('/api/research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Ricerca non riuscita')
+      setReport(data)
+      setTimeout(() => document.getElementById('report')?.scrollIntoView({ behavior: 'smooth' }), 80)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Errore durante la ricerca')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <main>
       <section className="hero">
-        <span className="badge">TRAVEL SEARCH</span>
-        <h1>Una ricerca. Tutti i controlli importanti.</h1>
-        <p>Compila una volta e confronta voli e hotel sui principali motori, senza prezzi inventati.</p>
+        <span className="badge">AUTONOMOUS TRAVEL AGENT</span>
+        <h1>Descrivi il viaggio. L’agente fa la ricerca.</h1>
+        <p>Consulta più fonti pubbliche, confronta le alternative e ti restituisce una classifica motivata direttamente qui.</p>
       </section>
 
-      <form className="card form" onSubmit={submit}>
-        <div className="grid">
-          <label>Partenza<input value={origin} onChange={(e) => setOrigin(e.target.value)} placeholder="Barcelona" required /></label>
-          <label>Destinazione<input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Miami" required /></label>
+      <form className="card agentForm" onSubmit={submit}>
+        <label>
+          Che viaggio stai cercando?
+          <textarea value={request} onChange={(event) => setRequest(event.target.value)} minLength={10} required />
+        </label>
+        <div className="promptTips">
+          Includi partenza, destinazione, date, persone, budget, bagagli, numero massimo di scali e preferenze hotel.
         </div>
-        <div className="grid">
-          <label>Andata<input type="date" value={departure} onChange={(e) => setDeparture(e.target.value)} required /></label>
-          <label>Ritorno<input type="date" min={departure} value={returnDate} onChange={(e) => setReturnDate(e.target.value)} required /></label>
-        </div>
-        <div className="grid three">
-          <label>Adulti<input type="number" min="1" max="9" value={adults} onChange={(e) => setAdults(Number(e.target.value))} /></label>
-          <label>Camere<input type="number" min="1" max="8" value={rooms} onChange={(e) => setRooms(Number(e.target.value))} /></label>
-          <label>Hotel minimo<select value={hotelStars} onChange={(e) => setHotelStars(e.target.value)}><option value="3">3 stelle</option><option value="4">4 stelle</option><option value="5">5 stelle</option></select></label>
-        </div>
-        <label className="check"><input type="checkbox" checked={directOnly} onChange={(e) => setDirectOnly(e.target.checked)} /><span>Mostra solo voli diretti quando il provider lo supporta</span></label>
-        <div className="actions">
-          <button type="submit">Prepara confronti</button>
-          <button type="button" className="secondary" onClick={saveSearch} disabled={!destination || !departure || !returnDate}>Salva ricerca</button>
-        </div>
+        <button type="submit" disabled={loading || request.trim().length < 10}>
+          {loading ? 'Ricerca e confronto in corso…' : 'Avvia agente autonomo'}
+        </button>
+        {loading && (
+          <div className="progress" role="status">
+            <span />
+            L’agente sta consultando e confrontando più fonti. Può richiedere circa un minuto.
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
       </form>
 
-      {providers.length > 0 && (
-        <section className="results" id="results">
-          <div className="sectionHeading"><div><span className="eyebrow">{origin} → {destination}</span><h2>Apri e confronta</h2></div><span className="tripDates">{departure} · {returnDate}</span></div>
-          {providers.map((provider) => (
-            <article className="card provider" key={provider.name}>
-              <div><span className="providerType">{provider.type}</span><h3>{provider.name}</h3><p>{provider.description}</p></div>
-              <a href={provider.url} target="_blank" rel="noreferrer">Apri</a>
-            </article>
-          ))}
-          <p className="notice">I prezzi e la disponibilità vengono mostrati direttamente dai provider. Controlla sempre condizioni bagaglio, cancellazione e prezzo finale prima di prenotare.</p>
-        </section>
-      )}
+      {report && (
+        <section className="report" id="report">
+          <div className="reportIntro">
+            <span className="eyebrow">RICERCA COMPLETATA</span>
+            <h2>{report.headline}</h2>
+            <p>{report.overview}</p>
+          </div>
 
-      {saved.length > 0 && (
-        <section className="saved">
-          <h2>Ricerche salvate</h2>
-          {saved.map((item) => (
-            <article className="card savedItem" key={item.id}>
-              <button className="savedMain" onClick={() => loadSearch(item)}><strong>{item.origin} → {item.destination}</strong><span>{item.departure} · {item.returnDate} · {item.adults} adulti</span></button>
-              <button className="delete" onClick={() => removeSearch(item.id)} aria-label="Elimina ricerca">×</button>
+          {report.assumptions.length > 0 && (
+            <details className="card assumptions">
+              <summary>Ipotesi usate dall’agente</summary>
+              <ul>{report.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
+            </details>
+          )}
+
+          <div className="resultList">
+            {report.results.map((item, index) => (
+              <article className="card resultCard" key={`${item.sourceUrl}-${index}`}>
+                <div className="resultHeader">
+                  <div>
+                    <span className="resultMeta">#{index + 1} · {item.category} · confidenza {item.confidence}</span>
+                    <h3>{item.title}</h3>
+                  </div>
+                  {item.price && <strong>{item.price}</strong>}
+                </div>
+                <p>{item.summary}</p>
+                <div className="why"><b>Perché conta:</b> {item.whyItMatters}</div>
+                {(item.pros.length > 0 || item.cons.length > 0) && (
+                  <div className="prosCons">
+                    <div><b>Vantaggi</b>{item.pros.map((value) => <span key={value}>+ {value}</span>)}</div>
+                    <div><b>Limiti</b>{item.cons.map((value) => <span key={value}>− {value}</span>)}</div>
+                  </div>
+                )}
+                <a href={item.sourceUrl} target="_blank" rel="noreferrer">Verifica su {item.sourceName}</a>
+              </article>
+            ))}
+          </div>
+
+          <article className="card recommendation">
+            <span className="eyebrow">VERDETTO DELL’AGENTE</span>
+            <h2>La scelta consigliata</h2>
+            <p>{report.recommendation}</p>
+          </article>
+
+          {report.nextChecks.length > 0 && (
+            <article className="card checks">
+              <h3>Da ricontrollare prima di prenotare</h3>
+              <ul>{report.nextChecks.map((item) => <li key={item}>{item}</li>)}</ul>
             </article>
-          ))}
+          )}
+
+          <p className="notice">Ricerca eseguita: {new Date(report.searchedAt).toLocaleString('it-IT')}. Prezzi e disponibilità possono cambiare; verifica sempre il totale finale sul provider.</p>
         </section>
       )}
     </main>
