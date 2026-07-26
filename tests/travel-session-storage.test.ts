@@ -20,12 +20,16 @@ class MemoryStorage {
 test('persists, loads and clears the active session', () => {
   const storage = new MemoryStorage()
   const session = createTravelSession('Roma a settembre', '2026-07-26T12:00:00.000Z')
+  storage.setItem(LEGACY_SELECTED_TRIP_KEY, 'stale')
 
   persistTravelSession(storage, session)
   assert.equal(loadTravelSession(storage)?.id, session.id)
+  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
 
+  storage.setItem(LEGACY_SELECTED_TRIP_KEY, 'stale-again')
   clearTravelSession(storage)
   assert.equal(loadTravelSession(storage), null)
+  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
 })
 
 test('migrates the previous selected-trip format once', () => {
@@ -47,7 +51,7 @@ test('migrates the previous selected-trip format once', () => {
   assert.ok(storage.getItem(ATLAS_SESSION_KEY))
 })
 
-test('does not overwrite an existing current session during migration', () => {
+test('keeps the current session and removes stale legacy state', () => {
   const storage = new MemoryStorage()
   const current = createTravelSession('Tokyo', '2026-07-26T12:00:00.000Z')
   persistTravelSession(storage, current)
@@ -57,11 +61,12 @@ test('does not overwrite an existing current session during migration', () => {
 
   const loaded = loadOrMigrateTravelSession(storage)
   assert.equal(loaded?.id, current.id)
-  assert.ok(storage.getItem(LEGACY_SELECTED_TRIP_KEY))
+  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
 })
 
-test('ignores malformed legacy data', () => {
+test('removes malformed legacy data instead of retrying forever', () => {
   const storage = new MemoryStorage()
   storage.setItem(LEGACY_SELECTED_TRIP_KEY, '{broken')
   assert.equal(loadOrMigrateTravelSession(storage), null)
+  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
 })
