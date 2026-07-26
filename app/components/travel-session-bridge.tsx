@@ -18,6 +18,8 @@ type ResearchRequest = {
 }
 
 type RestoredSession = Pick<TravelSession, 'request' | 'stage' | 'updatedAt'>
+type TitledResult = { title?: unknown }
+type ReportWithResults = { results?: unknown }
 
 function readRequestBody(input: RequestInfo | URL, init?: RequestInit): ResearchRequest | null {
   if (!init?.body || typeof init.body !== 'string') return null
@@ -45,6 +47,59 @@ function exposeSelectedSession(session: TravelSession | null) {
     selected: session.selected,
     savedAt: session.updatedAt,
   }))
+}
+
+function reportResults(report: unknown): unknown[] {
+  if (!report || typeof report !== 'object') return []
+  const results = (report as ReportWithResults).results
+  return Array.isArray(results) ? results : []
+}
+
+function resultTitle(result: unknown) {
+  if (!result || typeof result !== 'object') return ''
+  const title = (result as TitledResult).title
+  return typeof title === 'string' ? title.trim() : ''
+}
+
+function selectionFromClick(target: EventTarget | null, session: TravelSession | null) {
+  if (!(target instanceof Element) || !session) return null
+  const button = target.closest('button')
+  if (!button) return null
+  const label = button.textContent?.trim().toLowerCase() ?? ''
+  if (!/(scegli|seleziona|continua con|procedi con)/.test(label)) return null
+
+  const results = reportResults(session.report)
+  if (!results.length) return null
+
+  let container: Element | null = button.parentElement
+  for (let depth = 0; container && depth < 7; depth += 1, container = container.parentElement) {
+    const text = container.textContent ?? ''
+    const matches = results.filter((item) => {
+      const title = resultTitle(item)
+      return title.length > 0 && text.includes(title)
+    })
+    if (matches.length === 1) return matches[0]
+  }
+  return null
+}
+
+function persistSelectedOption(selected: unknown) {
+  const storage = window.localStorage
+  const current = loadOrMigrateTravelSession(storage)
+  if (!current || !current.tripSpec) return
+  if (current.selected === selected && current.stage === 'selected') return
+
+  const title = resultTitle(selected)
+  const next = updateTravelSession(current, {
+    stage: 'selected',
+    selected,
+    event: {
+      type: 'option_selected',
+      summary: title ? `Opzione selezionata: ${title}.` : 'Opzione di viaggio selezionata.',
+    },
+  })
+  persistTravelSession(storage, next)
+  exposeSelectedSession(next)
 }
 
 function syncSuccessfulAction(body: ResearchRequest, output: unknown) {
@@ -75,6 +130,7 @@ function syncSuccessfulAction(body: ResearchRequest, output: unknown) {
       request,
       tripSpec: body.tripSpec,
       report: output,
+      selected: null,
       refinement: refinementFrom(request),
       event: {
         type: refinementFrom(request) ? 'option_refined' : 'research_completed',
@@ -141,8 +197,20 @@ export default function TravelSessionBridge() {
       return response
     }
 
+    const captureSelection = (event: MouseEvent) => {
+      try {
+        const current = loadOrMigrateTravelSession(window.localStorage)
+        const selected = selectionFromClick(event.target, current)
+        if (selected) persistSelectedOption(selected)
+      } catch {
+        // Selection tracking is progressive enhancement only.
+      }
+    }
+    document.addEventListener('click', captureSelection, true)
+
     return () => {
       window.fetch = originalFetch
+      document.removeEventListener('click', captureSelection, true)
     }
   }, [])
 
