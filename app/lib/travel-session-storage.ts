@@ -32,10 +32,12 @@ export function persistTravelSession<TSpec, TResult, TReport>(
   session: TravelSession<TSpec, TResult, TReport>,
 ) {
   storage.setItem(ATLAS_SESSION_KEY, JSON.stringify(session))
+  storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
 }
 
 export function clearTravelSession(storage: StorageLike) {
   storage.removeItem(ATLAS_SESSION_KEY)
+  storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
 }
 
 export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
@@ -43,14 +45,20 @@ export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
   now = new Date().toISOString(),
 ): TravelSession<TSpec, TResult, null> | null {
   const current = loadTravelSession<TSpec, TResult, null>(storage)
-  if (current) return current
+  if (current) {
+    storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
+    return current
+  }
 
   const legacyRaw = storage.getItem(LEGACY_SELECTED_TRIP_KEY)
   if (!legacyRaw) return null
 
   try {
     const legacy = JSON.parse(legacyRaw) as LegacySelectedTrip<TSpec, TResult>
-    if (!isRecord(legacy) || typeof legacy.request !== 'string' || !legacy.spec || !legacy.selected) return null
+    if (!isRecord(legacy) || typeof legacy.request !== 'string' || !legacy.spec || !legacy.selected) {
+      storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
+      return null
+    }
 
     const draft = createTravelSession<TSpec, TResult, null>(legacy.request, now)
     const restored = updateTravelSession(draft, {
@@ -64,9 +72,9 @@ export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
     }, now)
 
     persistTravelSession(storage, restored)
-    storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
     return restored
   } catch {
+    storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
     return null
   }
 }
@@ -74,6 +82,10 @@ export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
 export function loadOrMigrateTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
   storage: StorageLike,
 ): TravelSession<TSpec, TResult, TReport> | null {
-  return loadTravelSession<TSpec, TResult, TReport>(storage)
-    ?? migrateLegacySelectedTrip<TSpec, TResult>(storage) as TravelSession<TSpec, TResult, TReport> | null
+  const current = loadTravelSession<TSpec, TResult, TReport>(storage)
+  if (current) {
+    storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
+    return current
+  }
+  return migrateLegacySelectedTrip<TSpec, TResult>(storage) as TravelSession<TSpec, TResult, TReport> | null
 }
