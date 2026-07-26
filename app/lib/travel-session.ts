@@ -12,6 +12,7 @@ export type TravelSessionEventType =
   | 'option_selected'
   | 'option_refined'
   | 'verification_completed'
+  | 'benchmark_completed'
   | 'session_restored'
 
 export type TravelSessionEvent = {
@@ -21,7 +22,13 @@ export type TravelSessionEvent = {
   createdAt: string
 }
 
-export type TravelSession<TSpec = unknown, TResult = unknown, TReport = unknown> = {
+export type TravelSession<
+  TSpec = unknown,
+  TResult = unknown,
+  TReport = unknown,
+  TContinuation = unknown,
+  TBenchmark = unknown,
+> = {
   version: 1
   id: string
   request: string
@@ -29,14 +36,19 @@ export type TravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>
   tripSpec: TSpec | null
   report: TReport | null
   selected: TResult | null
+  continuation: TContinuation | null
+  benchmark: TBenchmark | null
   refinementHistory: string[]
   events: TravelSessionEvent[]
   createdAt: string
   updatedAt: string
 }
 
-type SessionUpdate<TSpec, TResult, TReport> = Partial<
-  Pick<TravelSession<TSpec, TResult, TReport>, 'request' | 'tripSpec' | 'report' | 'selected'>
+type SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark> = Partial<
+  Pick<
+    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+    'request' | 'tripSpec' | 'report' | 'selected' | 'continuation' | 'benchmark'
+  >
 > & {
   stage: TravelSessionStage
   event: Omit<TravelSessionEvent, 'id' | 'createdAt'>
@@ -48,10 +60,16 @@ function makeId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${random}`
 }
 
-export function createTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+export function createTravelSession<
+  TSpec = unknown,
+  TResult = unknown,
+  TReport = unknown,
+  TContinuation = unknown,
+  TBenchmark = unknown,
+>(
   request = '',
   now = new Date().toISOString(),
-): TravelSession<TSpec, TResult, TReport> {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> {
   return {
     version: 1,
     id: makeId('trip'),
@@ -60,6 +78,8 @@ export function createTravelSession<TSpec = unknown, TResult = unknown, TReport 
     tripSpec: null,
     report: null,
     selected: null,
+    continuation: null,
+    benchmark: null,
     refinementHistory: [],
     events: [],
     createdAt: now,
@@ -67,11 +87,11 @@ export function createTravelSession<TSpec = unknown, TResult = unknown, TReport 
   }
 }
 
-export function updateTravelSession<TSpec, TResult, TReport>(
-  session: TravelSession<TSpec, TResult, TReport>,
-  update: SessionUpdate<TSpec, TResult, TReport>,
+export function updateTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
+  session: TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+  update: SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark>,
   now = new Date().toISOString(),
-): TravelSession<TSpec, TResult, TReport> {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> {
   const event: TravelSessionEvent = {
     ...update.event,
     id: makeId('event'),
@@ -84,6 +104,8 @@ export function updateTravelSession<TSpec, TResult, TReport>(
     tripSpec: update.tripSpec === undefined ? session.tripSpec : update.tripSpec,
     report: update.report === undefined ? session.report : update.report,
     selected: update.selected === undefined ? session.selected : update.selected,
+    continuation: update.continuation === undefined ? session.continuation : update.continuation,
+    benchmark: update.benchmark === undefined ? session.benchmark : update.benchmark,
     stage: update.stage,
     refinementHistory: update.refinement?.trim()
       ? [...session.refinementHistory, update.refinement.trim()].slice(-20)
@@ -93,12 +115,20 @@ export function updateTravelSession<TSpec, TResult, TReport>(
   }
 }
 
-export function parseTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+export function parseTravelSession<
+  TSpec = unknown,
+  TResult = unknown,
+  TReport = unknown,
+  TContinuation = unknown,
+  TBenchmark = unknown,
+>(
   value: string | null,
-): TravelSession<TSpec, TResult, TReport> | null {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> | null {
   if (!value) return null
   try {
-    const session = JSON.parse(value) as Partial<TravelSession<TSpec, TResult, TReport>>
+    const session = JSON.parse(value) as Partial<
+      TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>
+    >
     if (
       session.version !== 1 ||
       typeof session.id !== 'string' ||
@@ -107,7 +137,12 @@ export function parseTravelSession<TSpec = unknown, TResult = unknown, TReport =
       !Array.isArray(session.events) ||
       !Array.isArray(session.refinementHistory)
     ) return null
-    return session as TravelSession<TSpec, TResult, TReport>
+
+    return {
+      ...session,
+      continuation: session.continuation ?? null,
+      benchmark: session.benchmark ?? null,
+    } as TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>
   } catch {
     return null
   }
