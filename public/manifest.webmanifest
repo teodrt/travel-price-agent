@@ -1,0 +1,10 @@
+{
+  "name": "Travel Price Agent",
+  "short_name": "Travel AI",
+  "description": "Confronta voli e hotel dal tuo iPhone",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "lang": "it"
+}
