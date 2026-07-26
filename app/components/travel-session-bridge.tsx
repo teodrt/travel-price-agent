@@ -93,6 +93,8 @@ function persistSelectedOption(selected: unknown) {
   const next = updateTravelSession(current, {
     stage: 'selected',
     selected,
+    continuation: null,
+    benchmark: null,
     event: {
       type: 'option_selected',
       summary: title ? `Opzione selezionata: ${title}.` : 'Opzione di viaggio selezionata.',
@@ -116,6 +118,8 @@ function syncSuccessfulAction(body: ResearchRequest, output: unknown) {
       tripSpec: output,
       report: null,
       selected: null,
+      continuation: null,
+      benchmark: null,
       event: {
         type: 'request_interpreted',
         summary: 'Richiesta interpretata e trasformata in una specifica di viaggio.',
@@ -131,6 +135,8 @@ function syncSuccessfulAction(body: ResearchRequest, output: unknown) {
       tripSpec: body.tripSpec,
       report: output,
       selected: null,
+      continuation: null,
+      benchmark: null,
       refinement: refinementFrom(request),
       event: {
         type: refinementFrom(request) ? 'option_refined' : 'research_completed',
@@ -151,11 +157,29 @@ function syncSuccessfulAction(body: ResearchRequest, output: unknown) {
       request,
       tripSpec: body.tripSpec,
       selected: body.selected,
+      continuation: output,
       event: {
         type: 'verification_completed',
         summary: state === 'bookable'
           ? 'Opzione verificata e pronta per il prossimo passo di prenotazione.'
           : 'Verifica completata; restano elementi da confermare.',
+      },
+    })
+    persistTravelSession(storage, next)
+    exposeSelectedSession(next)
+    return
+  }
+
+  if (body.action === 'benchmark') {
+    const next = updateTravelSession(base, {
+      stage: base.stage === 'ready' ? 'ready' : base.stage === 'verified' ? 'verified' : 'selected',
+      request,
+      tripSpec: body.tripSpec,
+      selected: body.selected ?? base.selected,
+      benchmark: output,
+      event: {
+        type: 'benchmark_completed',
+        summary: 'Benchmark di prezzo completato e salvato nella sessione.',
       },
     })
     persistTravelSession(storage, next)
