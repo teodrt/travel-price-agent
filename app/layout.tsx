@@ -1,13 +1,14 @@
 import './globals.css'
+import './decision-intelligence.css'
 
 export const metadata = {
-  title: 'Travel AI',
-  description: 'Trova e confronta voli e hotel dal tuo iPhone',
+  title: 'Atlas Travel Intelligence',
+  description: 'Agente AI che interpreta priorità, confronta scenari e verifica voli e hotel',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Travel AI'
+    title: 'Atlas'
   }
 }
 
