@@ -23,7 +23,6 @@ const TripSpecSchema = z.object({
   hardConstraints: z.array(z.string()).max(14), preferences: z.array(z.string()).max(12)
 })
 const CheckSchema = z.object({ label: z.string(), status: z.enum(['pass', 'fail', 'unknown']), detail: z.string() })
-// Keep URL fields as plain strings: OpenAI structured outputs do not accept JSON Schema format: uri here.
 const SourceSchema = z.object({ name: z.string(), url: z.string(), supports: z.string(), checkedAt: z.string() })
 const ProviderStatusSchema = z.object({ provider: z.string(), status: z.enum(['completed', 'partial', 'failed']), detail: z.string() })
 const PriceSchema = z.object({ amount: z.number().nonnegative().nullable(), currency: z.string().nullable(), basis: z.enum(['total', 'per_person', 'per_room', 'per_night', 'unknown']), includesTaxes: z.enum(['yes', 'no', 'unknown']), includesBaggage: z.enum(['yes', 'no', 'unknown']), verifiedTotalAmount: z.number().nonnegative().nullable(), unverifiedCosts: z.array(z.string()).max(8) })
@@ -75,7 +74,7 @@ function evidenceScore(result: Result) { const pass = result.constraints.filter(
 function modeScore(result: Result, mode: DecisionMode) { const base = result.score * .6 + evidenceScore(result) * .4; const price = result.price.verifiedTotalAmount; if (mode === 'cheapest') return base + (price === null ? -15 : Math.max(0, 35 - price / 100)); if (mode === 'comfort') return base + (result.selfTransfer ? -20 : 8); if (mode === 'best_hotel') return base + (result.hotelRating ?? 0) * 3 + (result.locationScore ?? 0) * .1; if (mode === 'lowest_risk') return base + evidenceScore(result) * .25 + (result.selfTransfer ? -25 : 8); return base }
 function audit(report: Report, trip: TripSpec, mode: DecisionMode): Report { const fixed = { ...trip, nights: nightsBetween(trip.hotelCheckIn, trip.hotelCheckOut) ?? trip.nights }; const results = report.results.map((item) => validate(item, fixed)).sort((a, b) => modeScore(b, mode) - modeScore(a, mode)); const best = results.find((item) => item.matchesHardConstraints && item.category !== 'insight') ?? results.find((item) => item.category !== 'insight'); const second = results.find((item) => item !== best && item.category !== 'insight'); return { ...report, tripSpec: fixed, results, recommendation: best ? `Partirei da ${best.title}. ${best.whyItMatters}` : 'Non ho ancora una pista utile.', decisionExplanation: best ? `${best.counterfactual}${second ? ` Alternativa: ${second.title}.` : ''}` : 'Servono dati migliori.', execution: { maxTurns: 10, maxResults: 12, note: 'Ricerca e ranking personalizzati; prezzi da riconfermare prima del pagamento.' } } }
 
-async function runWithRetry<T>(agent: Agent<any, T>, prompt: string, maxTurns: number): Promise<T> {
+async function runWithRetry(agent: any, prompt: string, maxTurns: number): Promise<any> {
   let lastError: unknown
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try { const output = await run(agent, prompt, { maxTurns }); if (!output.finalOutput) throw new Error('L’agente non ha prodotto una risposta completa.'); return output.finalOutput }
@@ -90,26 +89,27 @@ export async function POST(request: Request) {
     const raw = await request.json()
     if (raw.action === 'interpret') {
       const body = z.object({ action: z.literal('interpret'), request: z.string().min(10).max(2500) }).parse(raw)
-      const output = await runWithRetry(interpreter, body.request, 3)
+      const output = await runWithRetry(interpreter, body.request, 3) as z.infer<typeof TripSpecSchema>
       return NextResponse.json({ ...output, nights: nightsBetween(output.hotelCheckIn, output.hotelCheckOut) ?? output.nights })
     }
     if (raw.action === 'research') {
       const body = z.object({ action: z.literal('research'), request: z.string().min(10).max(2500), tripSpec: TripSpecSchema, decisionMode: DecisionModeSchema, profile: ProfileSchema }).parse(raw)
       if (body.tripSpec.blockingQuestions.length) return NextResponse.json({ error: 'Completa prima le informazioni essenziali.' }, { status: 422 })
       const prompt = `Richiesta: ${body.request}\nSpecifica: ${JSON.stringify(body.tripSpec)}\nModalità: ${body.decisionMode}\nProfilo: ${JSON.stringify(body.profile)}`
-      return NextResponse.json(audit(await runWithRetry(researcher, prompt, 10), body.tripSpec, body.decisionMode))
+      const output = await runWithRetry(researcher, prompt, 10) as Report
+      return NextResponse.json(audit(output, body.tripSpec, body.decisionMode))
     }
     if (raw.action === 'continue' || raw.action === 'verify') {
       const body = z.object({ action: z.enum(['continue', 'verify']), request: z.string(), tripSpec: TripSpecSchema, selected: ResultSchema, profile: ProfileSchema }).parse(raw)
       const prompt = `Richiesta originale: ${body.request}\nViaggio: ${JSON.stringify(body.tripSpec)}\nOpzione scelta: ${JSON.stringify(body.selected)}\nProfilo: ${JSON.stringify(body.profile)}\nL'utente vuole continuare con questa scelta.`
-      const output = await runWithRetry(continuationAgent, prompt, 8)
+      const output = await runWithRetry(continuationAgent, prompt, 8) as z.infer<typeof ContinueSchema>
       const bookingLinks = sanitizeBookingLinks(output.bookingLinks)
       const state = output.state === 'bookable' && bookingLinks.length === 0 ? 'needs_confirmation' : output.state
       return NextResponse.json({ ...output, state, bookingLinks })
     }
     if (raw.action === 'benchmark') {
       const body = z.object({ action: z.literal('benchmark'), request: z.string(), tripSpec: TripSpecSchema, selected: ResultSchema }).parse(raw)
-      const output = await runWithRetry(benchmarkAgent, `Richiesta: ${body.request}\nViaggio richiesto: ${JSON.stringify(body.tripSpec)}\nOpzione scelta: ${JSON.stringify(body.selected)}`, 8)
+      const output = await runWithRetry(benchmarkAgent, `Richiesta: ${body.request}\nViaggio richiesto: ${JSON.stringify(body.tripSpec)}\nOpzione scelta: ${JSON.stringify(body.selected)}`, 8) as z.infer<typeof BenchmarkSchema>
       return NextResponse.json({ ...output, sources: sanitizeSources(output.sources) })
     }
     return NextResponse.json({ error: 'Azione non supportata.' }, { status: 400 })
