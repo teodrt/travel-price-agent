@@ -25,7 +25,7 @@ const TripSpecSchema = z.object({
   hardConstraints: z.array(z.string()).max(14), preferences: z.array(z.string()).max(12)
 })
 const CheckSchema = z.object({ label: z.string(), status: z.enum(['pass', 'fail', 'unknown']), detail: z.string() })
-const SourceSchema = z.object({ name: z.string(), url: z.string().url(), supports: z.string(), checkedAt: z.string() })
+const SourceSchema = z.object({ name: z.string(), url: z.string(), supports: z.string(), checkedAt: z.string() })
 const ProviderStatusSchema = z.object({ provider: z.string(), status: z.enum(['completed', 'partial', 'failed']), detail: z.string() })
 const PriceSchema = z.object({ amount: z.number().nonnegative().nullable(), currency: z.string().nullable(), basis: z.enum(['total', 'per_person', 'per_room', 'per_night', 'unknown']), includesTaxes: z.enum(['yes', 'no', 'unknown']), includesBaggage: z.enum(['yes', 'no', 'unknown']), verifiedTotalAmount: z.number().nonnegative().nullable(), unverifiedCosts: z.array(z.string()).max(8) })
 const ResultSchema = z.object({
@@ -40,7 +40,7 @@ const ResultSchema = z.object({
 })
 const ReportSchema = z.object({ headline: z.string(), overview: z.string(), tripSpec: TripSpecSchema, results: z.array(ResultSchema).min(1).max(12), recommendation: z.string(), decisionExplanation: z.string(), nextChecks: z.array(z.string()).max(10), providerStatuses: z.array(ProviderStatusSchema).max(10), searchedAt: z.string(), execution: z.object({ maxTurns: z.number().int(), maxResults: z.number().int(), note: z.string() }) })
 
-const BookingLinkSchema = z.object({ label: z.string(), url: z.string().url(), component: z.enum(['flight', 'hotel', 'package', 'other']) })
+const BookingLinkSchema = z.object({ label: z.string(), url: z.string(), component: z.enum(['flight', 'hotel', 'package', 'other']) })
 const ContinueSchema = z.object({
   state: z.enum(['bookable', 'not_yet_released', 'needs_confirmation', 'unavailable']),
   title: z.string(), message: z.string(), practicalNextStep: z.string(), confirmed: z.array(z.string()).max(8), unresolved: z.array(z.string()).max(8),
