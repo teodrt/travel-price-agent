@@ -171,9 +171,50 @@ function hasContextNumber(url: URL, value: number, keyPattern: RegExp) {
   ))
 }
 
+function significantTokens(value: string) {
+  const ignored = new Set([
+    'hotel',
+    'the',
+    'and',
+    'with',
+    'room',
+    'at',
+    'in',
+    'di',
+    'con',
+  ])
+  return value
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 4 && !ignored.has(token))
+}
+
+function propertyNamesMatch(candidateName: string, selectedName: string) {
+  const candidateTokens = significantTokens(candidateName)
+  const selectedTokens = significantTokens(selectedName)
+  if (!candidateTokens.length || !selectedTokens.length) return false
+  const matches = candidateTokens.filter((token) => selectedTokens.includes(token))
+  return matches.length >= Math.min(2, candidateTokens.length, selectedTokens.length)
+}
+
+function propertyIdentityIsEvidenced(
+  url: URL,
+  propertyName: string | null,
+  productId: string | null,
+) {
+  const text = normalizedUrlText(url).replace(/[^a-z0-9]+/g, ' ')
+  if (productId && text.includes(productId.toLowerCase())) return true
+  if (!propertyName) return false
+
+  const tokens = significantTokens(propertyName)
+  const matches = tokens.filter((token) => text.includes(token))
+  return matches.length >= Math.min(2, tokens.length)
+}
+
 function officialHotelIntent(
   candidate: BookingCandidate,
   trip: BookingTrip,
+  selectedPropertyName: string,
   preparedAt: string,
 ): BookingIntent | null {
   const url = parseHttpUrl(candidate.url)
@@ -187,9 +228,23 @@ function officialHotelIntent(
   const hasAdults = hasContextNumber(url, trip.adults, /(adult|guest|pax)/i)
   const hasRooms = hasContextNumber(url, trip.rooms, /room/i)
   const isGenericPage = url.pathname === '/' && url.searchParams.size === 0
-  if (!hasDates || !hasAdults || !hasRooms || isGenericPage) return null
+  const candidatePropertyName = candidate.propertyName?.trim() || null
+  if (
+    !candidatePropertyName
+    || !propertyNamesMatch(candidatePropertyName, selectedPropertyName)
+  ) return null
 
-  const propertyName = candidate.propertyName?.trim() || null
+  const propertyName = selectedPropertyName
+  const productId = candidate.productId?.trim() || null
+  const hasPropertyIdentity = propertyIdentityIsEvidenced(url, propertyName, productId)
+  if (
+    !hasDates
+    || !hasAdults
+    || !hasRooms
+    || !hasPropertyIdentity
+    || isGenericPage
+  ) return null
+
   return {
     id: `official-hotel-${url.hostname}`,
     label: candidate.label,
@@ -197,7 +252,7 @@ function officialHotelIntent(
     component: 'hotel',
     actionability: propertyName ? 'exact_property' : 'prefilled_search',
     url: url.toString(),
-    propertyId: candidate.productId?.trim() || null,
+    propertyId: productId,
     propertyName,
     preservedFields: [
       propertyName ? 'Hotel selezionato' : 'Ricerca hotel',
@@ -220,8 +275,20 @@ export function prepareBookingIntents({
   const hotelSelection = selected.category === 'hotel' || selected.category === 'package'
   if (!hotelSelection) return []
 
+  const matchingCandidate = candidates.find((candidate) => (
+    candidate.propertyName
+    && propertyNamesMatch(candidate.propertyName, selected.title)
+  ))
+  const propertyName = selected.category === 'hotel'
+    ? selected.title.trim()
+    : matchingCandidate?.propertyName?.trim() || selected.title.trim() || trip.destination
   const evidenceUrls = [
-    ...candidates.map((candidate) => candidate.url),
+    ...candidates
+      .filter((candidate) => (
+        candidate.propertyName
+        && propertyNamesMatch(candidate.propertyName, propertyName)
+      ))
+      .map((candidate) => candidate.url),
     ...selected.sources.map((source) => source.url),
   ]
   const propertyId = evidenceUrls
@@ -229,14 +296,9 @@ export function prepareBookingIntents({
     .filter((url): url is URL => Boolean(url && isExpediaHost(url.hostname)))
     .map(expediaPropertyId)
     .find((value): value is string => Boolean(value)) ?? null
-  const propertyName = candidates
-    .map((candidate) => candidate.propertyName?.trim())
-    .find((value): value is string => Boolean(value))
-    ?? selected.title.trim()
-    ?? trip.destination
 
   const intents = candidates
-    .map((candidate) => officialHotelIntent(candidate, trip, preparedAt))
+    .map((candidate) => officialHotelIntent(candidate, trip, propertyName, preparedAt))
     .filter((intent): intent is BookingIntent => Boolean(intent))
 
   intents.unshift(buildExpediaIntent(trip, propertyName, propertyId, preparedAt))

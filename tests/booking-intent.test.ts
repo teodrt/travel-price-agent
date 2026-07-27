@@ -95,7 +95,7 @@ test('accepts an official booking engine only when dates, guests and rooms are e
   const intents = prepareBookingIntents({
     candidates: [{
       label: 'Apri il sito ufficiale',
-      url: 'https://booking.example/hotel?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+      url: 'https://booking.example/thistle-london-piccadilly?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
       component: 'hotel',
       provider: 'Thistle',
       propertyName: 'Thistle London Piccadilly',
@@ -108,6 +108,52 @@ test('accepts an official booking engine only when dates, guests and rooms are e
   assert.equal(intents.length, 2)
   assert.equal(intents[1].provider, 'Thistle')
   assert.equal(intents[1].actionability, 'exact_property')
+})
+
+test('rejects a dated provider link when the property identity does not match', () => {
+  const intents = prepareBookingIntents({
+    candidates: [{
+      label: 'Apri la struttura',
+      url: 'https://booking.example/hotel/another-property?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+      component: 'hotel',
+      provider: 'Booking provider',
+      propertyName: 'Thistle London Piccadilly',
+    }],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].provider, 'Expedia')
+})
+
+test('does not replace the selected hotel with a room name or historical alias', () => {
+  const intents = prepareBookingIntents({
+    candidates: [
+      {
+        label: 'Deluxe King Room',
+        url: 'https://booking.example/every-hotel-piccadilly?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+        component: 'hotel',
+        provider: 'Booking provider',
+        propertyName: 'Every Hotel Piccadilly',
+      },
+      {
+        label: 'Room',
+        url: 'https://rooms.example/deluxe-king?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+        component: 'hotel',
+        provider: 'Room provider',
+        propertyName: 'Deluxe King Room',
+      },
+    ],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].propertyName, 'Thistle London Piccadilly')
+  assert.equal(new URL(intents[0].url).searchParams.get('CityName'), 'Thistle London Piccadilly')
 })
 
 test('rejects expired provider handoffs', () => {
