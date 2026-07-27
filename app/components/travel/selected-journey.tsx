@@ -36,6 +36,7 @@ function statusLabel(continuation: TravelContinuation | null) {
 function actionabilityLabel(intent: BookingIntent) {
   if (intent.actionability === 'checkout') return 'Checkout pronto'
   if (intent.actionability === 'exact_property') return 'Struttura esatta'
+  if (intent.actionability === 'exact_itinerary') return 'Itinerario esatto'
   return 'Ricerca precompilata'
 }
 
