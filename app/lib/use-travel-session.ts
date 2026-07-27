@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createTravelSession,
   TravelSession,
@@ -54,6 +54,9 @@ export function useTravelSession<
   const [session, setSession] = useState<
     TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> | null
   >(null)
+  const sessionRef = useRef<
+    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> | null
+  >(null)
   const [hydrated, setHydrated] = useState(false)
   const [restoredFromStorage, setRestoredFromStorage] = useState(false)
 
@@ -66,9 +69,19 @@ export function useTravelSession<
       TBenchmark,
       TProfile
     >(window.localStorage)
+    sessionRef.current = restored
     setSession(restored)
     setRestoredFromStorage(Boolean(restored))
     setHydrated(true)
+  }, [])
+
+  const commitSession = useCallback((
+    next: TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
+  ) => {
+    sessionRef.current = next
+    persistTravelSession(window.localStorage, next)
+    setSession(next)
+    return next
   }, [])
 
   const startSession = useCallback((
@@ -80,57 +93,49 @@ export function useTravelSession<
       ...initial,
       request,
     }
-    persistTravelSession(window.localStorage, next)
-    setSession(next)
+    commitSession(next)
     setRestoredFromStorage(false)
     return next
-  }, [])
+  }, [commitSession])
 
   const patchSession = useCallback((
     patch: SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
   ) => {
-    setSession((current) => {
-      const base = current
-        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
-          typeof patch.request === 'string' ? patch.request : '',
-        )
-      const next = {
-        ...base,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      }
-      persistTravelSession(window.localStorage, next)
-      return next
+    const base = sessionRef.current
+      ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
+        typeof patch.request === 'string' ? patch.request : '',
+      )
+    return commitSession({
+      ...base,
+      ...patch,
+      updatedAt: new Date().toISOString(),
     })
-  }, [])
+  }, [commitSession])
 
   const applySessionUpdate = useCallback((
     update: ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
   ) => {
-    setSession((current) => {
-      const base = current
-        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
-          update.request ?? '',
-        )
-      const next = updateTravelSession(base, {
-        stage: update.stage,
-        request: update.request,
-        tripSpec: update.tripSpec,
-        report: update.report,
-        selected: update.selected,
-        continuation: update.continuation,
-        benchmark: update.benchmark,
-        profile: update.profile,
-        refinement: update.refinement,
-        event: { type: update.eventType, summary: update.summary },
-      })
-      persistTravelSession(window.localStorage, next)
-      return next
-    })
-  }, [])
+    const base = sessionRef.current
+      ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
+        update.request ?? '',
+      )
+    return commitSession(updateTravelSession(base, {
+      stage: update.stage,
+      request: update.request,
+      tripSpec: update.tripSpec,
+      report: update.report,
+      selected: update.selected,
+      continuation: update.continuation,
+      benchmark: update.benchmark,
+      profile: update.profile,
+      refinement: update.refinement,
+      event: { type: update.eventType, summary: update.summary },
+    }))
+  }, [commitSession])
 
   const resetSession = useCallback(() => {
     clearTravelSession(window.localStorage)
+    sessionRef.current = null
     setSession(null)
     setRestoredFromStorage(false)
   }, [])
