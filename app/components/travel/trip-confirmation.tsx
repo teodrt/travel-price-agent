@@ -18,7 +18,8 @@ export function TripConfirmation({
   onResearch,
   onEditRequest,
 }: TripConfirmationProps) {
-  const canSearch = spec.blockingQuestions.length === 0
+  const blockingQuestions = spec.blockingQuestions.filter((question) => question.trim())
+  const canSearch = blockingQuestions.length === 0
 
   return (
     <section id="confirm" className="confirmSection anchorOffset">
@@ -67,6 +68,26 @@ export function TripConfirmation({
             </div>
           ))}
       </article>
+      {!canSearch && (
+        <aside className="blockingQuestions" role="alert">
+          <div>
+            <span className="eyebrow">PRIMA DELLA RICERCA</span>
+            <h3>Mi serve ancora un dettaglio</h3>
+            <p>
+              Completa la richiesta con queste informazioni, così Atlas può cercare
+              opzioni affidabili:
+            </p>
+            <ul>
+              {blockingQuestions.map((question, index) => (
+                <li key={`${index}-${question}`}>{question}</li>
+              ))}
+            </ul>
+          </div>
+          <button type="button" className="primaryAction" onClick={onEditRequest}>
+            Completa la richiesta
+          </button>
+        </aside>
+      )}
       <section className="decisionSection">
         <div className="sectionMini">
           <span className="eyebrow">PRIORITÀ</span>
@@ -86,15 +107,16 @@ export function TripConfirmation({
           ))}
         </div>
       </section>
-      <div className="confirmActions">
-        <button onClick={onResearch} disabled={!canSearch || researching}>
-          {researching
-            ? 'Ricerca in corso…'
-            : `Cerca: ${DECISION_MODES.find((item) => item.id === mode)?.title}`}
-        </button>
-        <button className="secondary" onClick={onEditRequest}>Modifica richiesta</button>
-      </div>
+      {canSearch && (
+        <div className="confirmActions">
+          <button onClick={onResearch} disabled={researching}>
+            {researching
+              ? 'Ricerca in corso…'
+              : `Cerca: ${DECISION_MODES.find((item) => item.id === mode)?.title}`}
+          </button>
+          <button className="secondary" onClick={onEditRequest}>Modifica richiesta</button>
+        </div>
+      )}
     </section>
   )
 }
-

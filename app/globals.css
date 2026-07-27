@@ -83,6 +83,11 @@ button:disabled { opacity: .48; cursor: default; transform: none !important; }
 .requirementPills span, .priceDetails span { padding: 8px 10px; border-radius: 999px; background: rgba(128,154,255,.08); border: 1px solid rgba(135,162,255,.11); color: #b5c8ec; font-size: 12px; }
 .warning, .blocking { margin: 15px 0 0; padding: 13px 14px; border-radius: 14px; background: rgba(255,190,75,.09); border: 1px solid rgba(255,199,95,.14); color: #ffd793; line-height: 1.5; }
 .blocking { display: grid; gap: 6px; background: rgba(255,83,101,.08); border-color: rgba(255,107,122,.14); color: #ffc1c8; }
+.blockingQuestions { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 24px; border-radius: 22px; border: 1px solid rgba(255,199,95,.18); background: linear-gradient(135deg, rgba(255,190,75,.1), rgba(255,141,91,.06)); }
+.blockingQuestions h3 { margin: 7px 0 5px; font-size: 20px; letter-spacing: -.025em; }
+.blockingQuestions p { margin: 0; color: #c6b9a3; line-height: 1.55; }
+.blockingQuestions ul { margin-top: 8px; color: #f0d9b3; }
+.blockingQuestions .primaryAction { flex: 0 0 auto; min-width: 210px; }
 .confirmActions { display: grid; grid-template-columns: 1.4fr .7fr; gap: 10px; margin-top: 22px; }
 .confirmActions button.secondary { background: rgba(255,255,255,.04); color: #d4dbe5; border: 1px solid var(--line); box-shadow: none; }
 .constraintsDisclosure { border-radius: 20px; padding: 0 20px; }
@@ -193,6 +198,8 @@ ul { margin: 10px 0 0; padding-left: 18px; color: #9aa7b9; line-height: 1.55; }
   .trustRow { gap: 10px; flex-wrap: wrap; margin-bottom: 34px; }
   .routeHero { grid-template-columns: 1fr 70px 1fr; }
   .summaryMetrics { grid-template-columns: 1fr 1fr; }
+  .blockingQuestions { align-items: stretch; flex-direction: column; }
+  .blockingQuestions .primaryAction { width: 100%; }
   .progressRail { grid-template-columns: 1fr; align-items: start; }
   .progressRail > div { grid-template-columns: 28px 1fr; justify-items: start; text-align: left; align-items: center; }
   .reportHero { display: grid; }
