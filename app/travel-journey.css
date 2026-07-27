@@ -134,26 +134,107 @@
   gap: 10px;
 }
 
-.bookingLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.bookingIntents {
+  display: grid;
+  gap: 12px;
   margin-top: 16px;
 }
 
-.bookingLinks strong {
-  flex-basis: 100%;
-  color: #c5ceff;
-  font-size: 12px;
+.bookingIntentLead h4 {
+  margin: 6px 0 3px;
+  font-size: 20px;
 }
 
-.bookingLinks a {
+.bookingIntentLead p {
+  margin: 0;
+  color: #98a4b6;
+}
+
+.bookingIntent {
+  padding: 17px;
+  border: 1px solid rgba(156, 181, 255, 0.18);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(113, 142, 255, 0.09), rgba(151, 104, 255, 0.05));
+}
+
+.bookingIntentTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #b9ceff;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bookingIntentTop small {
+  color: #818da1;
+  font: inherit;
+}
+
+.bookingIntent h4 {
+  margin: 9px 0 11px;
+  font-size: 18px;
+}
+
+.preservedFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.preservedFields span {
+  padding: 7px 9px;
+  border-radius: 999px;
+  background: rgba(104, 220, 166, 0.08);
+  border: 1px solid rgba(104, 220, 166, 0.13);
+  color: #99e5bd;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.remainingSteps {
+  margin: 12px 0;
+  color: #929daf;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bookingIntent a {
+  display: flex;
+  justify-content: center;
+  margin-top: 13px;
   padding: 13px 16px;
   border-radius: 13px;
   background: #eef2ff;
   color: #07101d;
   text-decoration: none;
   font-weight: 900;
+}
+
+.noBookingIntent {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 199, 95, 0.14);
+  background: rgba(255, 190, 75, 0.07);
+}
+
+.noBookingIntent p {
+  color: #a99f8e;
+  line-height: 1.5;
+}
+
+.noBookingIntent button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 213, 139, 0.2);
+  border-radius: 12px;
+  background: rgba(255, 213, 139, 0.1);
+  color: #ffe0a8;
+  font-weight: 850;
+  cursor: pointer;
 }
 
 .benchmarkCard {

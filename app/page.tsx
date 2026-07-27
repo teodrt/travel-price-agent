@@ -17,6 +17,7 @@ import {
   TripSpec,
 } from './lib/travel-types'
 import { DEFAULT_PROFILE, DEFAULT_REQUEST } from './lib/travel-ui'
+import { BookingIntent } from '../lib/booking-intent'
 
 type PagePhase =
   | 'idle'
@@ -242,6 +243,15 @@ export default function Home() {
     }
   }
 
+  function recordBookingHandoff(intent: BookingIntent) {
+    if (!session) return
+    applySessionUpdate({
+      stage: session.stage,
+      eventType: 'booking_handoff_opened',
+      summary: `Aperto handoff ${intent.provider}: ${intent.actionability}.`,
+    })
+  }
+
   async function refine(text = refinement) {
     const normalized = text.trim()
     if (!selected || !normalized) return
@@ -330,6 +340,7 @@ export default function Home() {
           onRefinementChange={setRefinement}
           onRefine={refine}
           onBenchmark={getBenchmark}
+          onOpenBookingIntent={recordBookingHandoff}
         />
       )}
 
