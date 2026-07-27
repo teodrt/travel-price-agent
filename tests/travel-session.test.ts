@@ -11,6 +11,8 @@ test('creates a draft session with stable initial state', () => {
   const session = createTravelSession('Tokyo a novembre', '2026-07-26T10:00:00.000Z')
   assert.equal(session.stage, 'draft')
   assert.equal(session.request, 'Tokyo a novembre')
+  assert.equal(session.decisionMode, null)
+  assert.equal(session.profile, null)
   assert.equal(session.tripSpec, null)
   assert.deepEqual(session.events, [])
 })
@@ -46,4 +48,16 @@ test('restores valid persisted sessions', () => {
   const restored = parseTravelSession(JSON.stringify(original))
   assert.equal(restored?.id, original.id)
   assert.equal(restored?.request, 'Londra weekend')
+})
+
+test('defaults newly added session context when restoring older canonical records', () => {
+  const original = createTravelSession('Londra weekend', '2026-07-26T10:00:00.000Z')
+  const persisted = JSON.parse(JSON.stringify(original))
+  delete persisted.decisionMode
+  delete persisted.profile
+
+  const restored = parseTravelSession(JSON.stringify(persisted))
+
+  assert.equal(restored?.decisionMode, null)
+  assert.equal(restored?.profile, null)
 })

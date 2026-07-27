@@ -1,0 +1,258 @@
+.optionActions,
+.journeyActions,
+.quickNext {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.optionActions button,
+.journeyActions button,
+.quickNext button,
+.refineBox button {
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-weight: 850;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.04);
+  color: white;
+}
+
+.primaryFlow,
+.choose,
+.refineBox button {
+  background: linear-gradient(135deg, #a6c4ff, #a88cff) !important;
+  color: #07101d !important;
+  border: 0 !important;
+}
+
+.selectedJourney {
+  margin: 30px 0;
+  border-radius: 30px;
+  padding: 26px;
+}
+
+.selectedHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.selectedHeader h2 {
+  margin: 6px 0 8px;
+  font-size: clamp(28px, 5vw, 42px);
+}
+
+.statusPill {
+  height: max-content;
+  padding: 9px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  background: rgba(143, 157, 255, 0.12);
+  color: #c5ceff;
+}
+
+.statusPill.bookable {
+  background: rgba(84, 220, 150, 0.12);
+  color: #8ef0bd;
+}
+
+.statusPill.not_yet_released {
+  background: rgba(255, 196, 100, 0.1);
+  color: #ffd18b;
+}
+
+.statusPill.unavailable {
+  background: rgba(255, 100, 120, 0.12);
+  color: #ffb0ba;
+}
+
+.selectionFacts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.selectionFacts div,
+.evidenceCols > div {
+  padding: 14px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.selectionFacts span,
+.evidenceCols span {
+  display: block;
+  color: #8490a2;
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+
+.refineBox {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.refineBox input {
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: white;
+  padding: 0 14px;
+}
+
+.continuationCard {
+  margin-top: 20px;
+  padding: 22px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(34, 40, 59, 0.9), rgba(18, 22, 32, 0.95));
+  border: 1px solid rgba(159, 171, 255, 0.16);
+}
+
+.continuationCard h3 {
+  font-size: clamp(24px, 4vw, 34px);
+  margin: 8px 0;
+}
+
+.whatNow {
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  margin: 16px 0;
+}
+
+.evidenceCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.bookingLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.bookingLinks a {
+  padding: 13px 16px;
+  border-radius: 13px;
+  background: #eef2ff;
+  color: #07101d;
+  text-decoration: none;
+  font-weight: 900;
+}
+
+.benchmarkCard {
+  margin-top: 16px;
+  padding: 18px;
+  border-radius: 18px;
+  background: rgba(126, 145, 255, 0.07);
+  border: 1px solid rgba(126, 145, 255, 0.15);
+}
+
+.scorePair {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+.scorePair span {
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+}
+
+.selectedMark {
+  outline: 2px solid rgba(151, 147, 255, 0.8);
+}
+
+.savedNote {
+  color: #8de9ba;
+  font-weight: 800;
+}
+
+.sessionRestoredNotice {
+  position: fixed;
+  z-index: 1000;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 14px 16px;
+  border: 1px solid rgba(166, 196, 255, 0.24);
+  border-radius: 16px;
+  background: rgba(12, 17, 27, 0.96);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
+  color: #eef2ff;
+}
+
+.sessionRestoredNotice div {
+  min-width: 0;
+}
+
+.sessionRestoredNotice strong,
+.sessionRestoredNotice span {
+  display: block;
+}
+
+.sessionRestoredNotice strong {
+  font-size: 13px;
+}
+
+.sessionRestoredNotice span {
+  overflow: hidden;
+  margin-top: 3px;
+  color: #9ca8bb;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sessionRestoredNotice button {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 11px;
+  background: #eef2ff;
+  color: #07101d;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .selectionFacts,
+  .evidenceCols {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .selectedHeader {
+    display: block;
+  }
+}
+
+@media (max-width: 470px) {
+  .optionActions,
+  .journeyActions,
+  .quickNext,
+  .selectionFacts,
+  .evidenceCols,
+  .refineBox {
+    grid-template-columns: 1fr;
+  }
+}
