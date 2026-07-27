@@ -141,6 +141,12 @@
   margin-top: 16px;
 }
 
+.bookingLinks strong {
+  flex-basis: 100%;
+  color: #c5ceff;
+  font-size: 12px;
+}
+
 .bookingLinks a {
   padding: 13px 16px;
   border-radius: 13px;

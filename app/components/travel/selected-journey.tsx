@@ -98,25 +98,26 @@ export function SelectedJourney({
           <h3>{continuation.title}</h3>
           <p>{continuation.message}</p>
           <div className="whatNow">
-            <b>Cosa fare adesso</b>
+            <b>Prossimo passo concreto</b>
             <p>{continuation.practicalNextStep}</p>
           </div>
           <div className="evidenceCols">
             <div>
-              <span>Quello che sappiamo</span>
+              <span>Confermato da Atlas</span>
               {continuation.confirmed.length
                 ? continuation.confirmed.map((item) => <p key={item}>✓ {item}</p>)
                 : <p>Nessun elemento ancora confermato.</p>}
             </div>
             <div>
-              <span>Quello che manca</span>
+              <span>Limiti della verifica</span>
               {continuation.unresolved.length
                 ? continuation.unresolved.map((item) => <p key={item}>• {item}</p>)
-                : <p>Niente: puoi procedere.</p>}
+                : <p>Nessun limite rilevante.</p>}
             </div>
           </div>
-          {continuation.state === 'bookable' && continuation.bookingLinks.length > 0 && (
+          {continuation.bookingLinks.length > 0 && (
             <div className="bookingLinks">
+              <strong>Link utili per procedere</strong>
               {continuation.bookingLinks.map((link) => (
                 <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
                   {link.label} ↗
