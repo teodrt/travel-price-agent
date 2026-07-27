@@ -1,7 +1,8 @@
 import { Agent, run, webSearchTool } from '@openai/agents'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { friendlyAgentError, sanitizeBookingLinks, sanitizeSources, todayISO } from '../../../lib/agent-safety'
+import { friendlyAgentError, sanitizeSources, todayISO } from '../../../lib/agent-safety'
+import { prepareBookingIntents } from '../../../lib/booking-intent'
 import { computeDeterministicScore, nightsBetween, normalizeCurrency, sameDate, timelineIssues } from '../../../lib/travel-rules'
 
 export const runtime = 'nodejs'
@@ -36,7 +37,15 @@ const ResultSchema = z.object({
   timelineWarnings: z.array(z.string()).max(8), sources: z.array(SourceSchema).min(1).max(8), confidence: z.enum(['high', 'medium', 'low']), matchesHardConstraints: z.boolean(), rejectionReason: z.string().nullable(), score: z.number().min(0).max(100)
 })
 const ReportSchema = z.object({ headline: z.string(), overview: z.string(), tripSpec: TripSpecSchema, results: z.array(ResultSchema).min(1).max(12), recommendation: z.string(), decisionExplanation: z.string(), nextChecks: z.array(z.string()).max(10), providerStatuses: z.array(ProviderStatusSchema).max(10), searchedAt: z.string(), execution: z.object({ maxTurns: z.number().int(), maxResults: z.number().int(), note: z.string() }) })
-const BookingLinkSchema = z.object({ label: z.string(), url: z.string(), component: z.enum(['flight', 'hotel', 'package', 'other']) })
+const BookingLinkSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+  component: z.enum(['flight', 'hotel', 'package', 'other']),
+  provider: z.string(),
+  propertyName: z.string().nullable(),
+  productId: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+})
 const ContinueSchema = z.object({ state: z.enum(['bookable', 'not_yet_released', 'needs_confirmation', 'unavailable']), title: z.string(), message: z.string(), practicalNextStep: z.string(), confirmed: z.array(z.string()).max(8), unresolved: z.array(z.string()).max(8), bookingLinks: z.array(BookingLinkSchema).max(6), canBenchmark: z.boolean(), benchmarkSuggestion: z.string().nullable(), checkedAt: z.string() })
 const BenchmarkSchema = z.object({ headline: z.string(), summary: z.string(), comparableDates: z.string(), estimatedRange: z.string(), caveats: z.array(z.string()).max(6), sources: z.array(SourceSchema).min(1).max(8), checkedAt: z.string() })
 
@@ -49,7 +58,7 @@ const currentDate = todayISO()
 const searchTool = webSearchTool({ searchContextSize: 'high', userLocation: { type: 'approximate', country: 'ES', city: 'Barcelona', region: 'Catalonia' } })
 const interpreter = new Agent({ name: 'Travel Request Interpreter', instructions: `Convert an Italian travel request into an exact structured trip specification. Today is ${currentDate}. Use ISO dates and calculate nights exactly. If a year is omitted, choose the next plausible future occurrence and mark it as an assumption. Ask a blocking question only when proceeding would materially distort the trip. Never present an assumption as user-confirmed. Write concise Italian.`, outputType: TripSpecSchema })
 const researcher = new Agent({ name: 'Decision-Aware Travel Researcher', instructions: `Act as a travel adviser. Research meaningfully different options for the confirmed trip and selected decision mode. Never invent live prices, availability or dates. Generic snippets are evidence, not bookable quotes. Distinguish option quality from evidence confidence. Explain each trade-off in concise Italian. Keep technical audit language secondary. Every URL must be an absolute http or https URL.`, tools: [searchTool], outputType: ReportSchema })
-const continuationAgent = new Agent({ name: 'Travel Continuation Adviser', instructions: `The traveller selected one option and expects Atlas to perform the verification work. Determine the real state: bookable, not_yet_released, needs_confirmation, or unavailable. Search exact dates and components. Never turn missing price or availability evidence into a task for the traveller and never tell them to verify it themselves. The unresolved array contains evidence limitations Atlas encountered, written as factual limits with a reason, not a user checklist. The practicalNextStep must describe a concrete action Atlas can take next or a precise path enabled by a supplied deep link. Provide useful absolute http/https deep links whenever available for every state, not only bookable; never present a generic homepage as a confirmed booking link. If dates are not sold, keep the choice active and propose an Atlas-led refinement or benchmark. Do not claim future monitoring exists. Write concise Italian.`, tools: [searchTool], outputType: ContinueSchema })
+const continuationAgent = new Agent({ name: 'Travel Continuation Adviser', instructions: `The traveller selected one option and expects Atlas to perform the verification work. Determine the real state: bookable, not_yet_released, needs_confirmation, or unavailable. Search exact dates and components. Never turn missing price or availability evidence into a task for the traveller and never tell them to verify it themselves. The unresolved array contains evidence limitations Atlas encountered, written as factual limits with a reason, not a user checklist. The practicalNextStep must describe a concrete action Atlas can take next. bookingLinks are provider candidates for deterministic server validation, never proof that an offer is bookable. For each candidate include provider and the exact propertyName; include productId only when it is visible in provider evidence, otherwise null; include expiresAt only when explicitly known, otherwise null. Prefer URLs that already contain dates, occupancy and the selected property. Never return a generic homepage. If dates are not sold, keep the choice active and propose an Atlas-led refinement or benchmark. Do not claim future monitoring exists. Write concise Italian.`, tools: [searchTool], outputType: ContinueSchema })
 const benchmarkAgent = new Agent({ name: 'Comparable Trip Benchmark', instructions: `Find a currently bookable comparable window: same origin, destination, length, travellers and similar hotel area or quality. This is a benchmark, not a quote for requested dates. Give a range only when evidence supports it. Every source URL must be absolute http/https. Write concise Italian.`, tools: [searchTool], outputType: BenchmarkSchema })
 
 function check(label: string, status: 'pass' | 'fail' | 'unknown', detail: string) { return { label, status, detail } }
@@ -103,9 +112,22 @@ export async function POST(request: Request) {
       const body = z.object({ action: z.enum(['continue', 'verify']), request: z.string(), tripSpec: TripSpecSchema, selected: ResultSchema, profile: ProfileSchema }).parse(raw)
       const prompt = `Richiesta originale: ${body.request}\nViaggio: ${JSON.stringify(body.tripSpec)}\nOpzione scelta: ${JSON.stringify(body.selected)}\nProfilo: ${JSON.stringify(body.profile)}\nL'utente vuole continuare con questa scelta.`
       const output = await runWithRetry(continuationAgent, prompt, 8) as z.infer<typeof ContinueSchema>
-      const bookingLinks = sanitizeBookingLinks(output.bookingLinks)
-      const state = output.state === 'bookable' && bookingLinks.length === 0 ? 'needs_confirmation' : output.state
-      return NextResponse.json({ ...output, state, bookingLinks })
+      const bookingIntents = prepareBookingIntents({
+        candidates: output.bookingLinks,
+        trip: body.tripSpec,
+        selected: body.selected,
+        preparedAt: new Date().toISOString(),
+      })
+      const bookingLinks = bookingIntents.map(({ label, url, component }) => ({
+        label,
+        url,
+        component,
+      }))
+      const hasCheckout = bookingIntents.some((intent) => intent.actionability === 'checkout')
+      const state = output.state === 'bookable' && !hasCheckout
+        ? 'needs_confirmation'
+        : output.state
+      return NextResponse.json({ ...output, state, bookingLinks, bookingIntents })
     }
     if (raw.action === 'benchmark') {
       const body = z.object({ action: z.literal('benchmark'), request: z.string(), tripSpec: TripSpecSchema, selected: ResultSchema }).parse(raw)

@@ -44,7 +44,7 @@ test('restores the complete journey from one storage record', () => {
     { destination: string },
     { title: string },
     { headline: string },
-    { state: string },
+    { state: string; bookingIntents: { url: string }[] },
     { estimatedRange: string },
     { homeAirport: string }
   >('Tokyo a novembre', '2026-07-26T12:00:00.000Z')
@@ -63,7 +63,12 @@ test('restores the complete journey from one storage record', () => {
   const ready = updateTravelSession(researched, {
     stage: 'ready',
     selected: { title: 'Volo diretto e hotel centrale' },
-    continuation: { state: 'bookable' },
+    continuation: {
+      state: 'bookable',
+      bookingIntents: [{
+        url: 'https://www.expedia.com/go/hotel/info/123/2026-11-10/2026-11-18',
+      }],
+    },
     benchmark: { estimatedRange: '€2.400–€2.700' },
     event: {
       type: 'benchmark_completed',
@@ -76,7 +81,7 @@ test('restores the complete journey from one storage record', () => {
     { destination: string },
     { title: string },
     { headline: string },
-    { state: string },
+    { state: string; bookingIntents: { url: string }[] },
     { estimatedRange: string },
     { homeAirport: string }
   >(storage)
@@ -87,6 +92,7 @@ test('restores the complete journey from one storage record', () => {
   assert.equal(restored?.report?.headline, 'Tre opzioni confrontate')
   assert.equal(restored?.selected?.title, 'Volo diretto e hotel centrale')
   assert.equal(restored?.continuation?.state, 'bookable')
+  assert.match(restored?.continuation?.bookingIntents[0].url ?? '', /expedia\.com/)
   assert.equal(restored?.benchmark?.estimatedRange, '€2.400–€2.700')
   assert.deepEqual(restored?.refinementHistory, ['Mantieni il volo diretto'])
   assert.equal(restored?.events.length, 2)
