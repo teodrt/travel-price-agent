@@ -57,7 +57,7 @@ export function TravelReportSection({
         {results.map((result, index) => (
           <article
             className={`resultCard ${result.verificationLevel} ${
-              selected === result ? 'selectedMark' : ''
+              selected?.title === result.title ? 'selectedMark' : ''
             }`}
             key={`${result.title}-${index}`}
           >
@@ -127,4 +127,3 @@ export function TravelReportSection({
     </section>
   )
 }
-

@@ -32,6 +32,7 @@ export type TravelSession<
   version: 1
   id: string
   request: string
+  decisionMode: string | null
   stage: TravelSessionStage
   tripSpec: TSpec | null
   report: TReport | null
@@ -47,7 +48,13 @@ export type TravelSession<
 type SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark> = Partial<
   Pick<
     TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
-    'request' | 'tripSpec' | 'report' | 'selected' | 'continuation' | 'benchmark'
+    | 'request'
+    | 'decisionMode'
+    | 'tripSpec'
+    | 'report'
+    | 'selected'
+    | 'continuation'
+    | 'benchmark'
   >
 > & {
   stage: TravelSessionStage
@@ -74,6 +81,7 @@ export function createTravelSession<
     version: 1,
     id: makeId('trip'),
     request,
+    decisionMode: null,
     stage: 'draft',
     tripSpec: null,
     report: null,
@@ -101,6 +109,9 @@ export function updateTravelSession<TSpec, TResult, TReport, TContinuation, TBen
   return {
     ...session,
     request: update.request ?? session.request,
+    decisionMode: update.decisionMode === undefined
+      ? session.decisionMode
+      : update.decisionMode,
     tripSpec: update.tripSpec === undefined ? session.tripSpec : update.tripSpec,
     report: update.report === undefined ? session.report : update.report,
     selected: update.selected === undefined ? session.selected : update.selected,
@@ -140,6 +151,7 @@ export function parseTravelSession<
 
     return {
       ...session,
+      decisionMode: typeof session.decisionMode === 'string' ? session.decisionMode : null,
       continuation: session.continuation ?? null,
       benchmark: session.benchmark ?? null,
     } as TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>

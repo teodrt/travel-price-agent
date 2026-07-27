@@ -1,7 +1,6 @@
 import './globals.css'
 import './decision-intelligence.css'
 import './travel-journey.css'
-import TravelSessionBridge from './components/travel-session-bridge'
 
 export const metadata = {
   title: 'Atlas Travel Intelligence',
@@ -18,7 +17,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="it">
       <body>
-        <TravelSessionBridge />
         {children}
       </body>
     </html>

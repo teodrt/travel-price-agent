@@ -14,11 +14,9 @@ type SelectedJourneyProps = {
   continuation: TravelContinuation | null
   benchmark: TravelBenchmark | null
   refinement: string
-  saved: boolean
   continuing: boolean
   benchmarking: boolean
   onContinue: () => void
-  onSave: () => void
   onRefinementChange: (refinement: string) => void
   onRefine: (refinement?: string) => void
   onBenchmark: () => void
@@ -39,11 +37,9 @@ export function SelectedJourney({
   continuation,
   benchmark,
   refinement,
-  saved,
   continuing,
   benchmarking,
   onContinue,
-  onSave,
   onRefinementChange,
   onRefine,
   onBenchmark,
@@ -83,9 +79,9 @@ export function SelectedJourney({
         <button className="primaryFlow" onClick={onContinue} disabled={continuing}>
           {continuing ? 'Controllo il prossimo passo…' : 'Continua con questa soluzione'}
         </button>
-        <button onClick={onSave}>{saved ? 'Salvato' : 'Salva questo viaggio'}</button>
+        <button disabled>Salvato automaticamente</button>
       </div>
-      {saved && <p className="savedNote">✓ Salvato su questo dispositivo.</p>}
+      <p className="savedNote">✓ Salvato su questo dispositivo.</p>
       <div className="refineBox">
         <input
           value={refinement}

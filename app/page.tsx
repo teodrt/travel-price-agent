@@ -3,8 +3,10 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { SearchComposer } from './components/travel/search-composer'
 import { SelectedJourney } from './components/travel/selected-journey'
+import { SessionRestoredNotice } from './components/travel/session-restored-notice'
 import { TravelReportSection } from './components/travel/travel-report'
 import { TripConfirmation } from './components/travel/trip-confirmation'
+import { useTravelSession } from './lib/use-travel-session'
 import {
   DecisionMode,
   TravelBenchmark,
@@ -24,23 +26,59 @@ type PagePhase =
   | 'continuing'
   | 'benchmarking'
 
+const DECISION_MODE_VALUES: DecisionMode[] = [
+  'best_value',
+  'cheapest',
+  'comfort',
+  'best_hotel',
+  'lowest_risk',
+]
+
+function isDecisionMode(value: string | null): value is DecisionMode {
+  return value !== null && DECISION_MODE_VALUES.includes(value as DecisionMode)
+}
+
 function scrollToSection(id: string) {
   window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 50)
 }
+
+function refinementRequest(request: string, selected: TravelResult, refinement: string) {
+  return `${request}\n\nMantieni come riferimento questa opzione: ${selected.title}. `
+    + `Migliorala così: ${refinement}`
+}
+
 export default function Home() {
-  const [request, setRequest] = useState(DEFAULT_REQUEST)
-  const [spec, setSpec] = useState<TripSpec | null>(null)
-  const [report, setReport] = useState<TravelReport | null>(null)
-  const [selected, setSelected] = useState<TravelResult | null>(null)
-  const [continuation, setContinuation] = useState<TravelContinuation | null>(null)
-  const [benchmark, setBenchmark] = useState<TravelBenchmark | null>(null)
+  const {
+    session,
+    hydrated,
+    restoredFromStorage,
+    startSession,
+    patchSession,
+    applySessionUpdate,
+  } = useTravelSession<
+    TripSpec,
+    TravelResult,
+    TravelReport,
+    TravelContinuation,
+    TravelBenchmark
+  >()
   const [phase, setPhase] = useState<PagePhase>('idle')
   const [error, setError] = useState('')
-  const [mode, setMode] = useState<DecisionMode>('best_value')
   const [profile, setProfile] = useState<TravelProfile>(DEFAULT_PROFILE)
   const [refinement, setRefinement] = useState('')
-  const [saved, setSaved] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [restoredNoticeDismissed, setRestoredNoticeDismissed] = useState(false)
+
+  const request = session?.request ?? DEFAULT_REQUEST
+  const spec = session?.tripSpec ?? null
+  const report = session?.report ?? null
+  const selected = session?.selected ?? null
+  const continuation = session?.continuation ?? null
+  const benchmark = session?.benchmark ?? null
+  const persistedDecisionMode = session?.decisionMode ?? null
+  const mode = isDecisionMode(persistedDecisionMode)
+    ? persistedDecisionMode
+    : 'best_value'
 
   useEffect(() => {
     try {
@@ -48,26 +86,19 @@ export default function Home() {
       if (persistedProfile) {
         setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(persistedProfile) })
       }
-      const persistedTrip = localStorage.getItem('atlas-selected-trip')
-      if (persistedTrip) {
-        const restored = JSON.parse(persistedTrip)
-        setSelected(restored.selected)
-        setSpec(restored.spec)
-        setRequest(restored.request)
-        setSaved(true)
-      }
     } catch {
       // Invalid local preferences should not prevent the app from loading.
     }
   }, [])
 
   useEffect(() => {
+    if (!hydrated) return
     try {
       localStorage.setItem('atlas-travel-profile', JSON.stringify(profile))
     } catch {
       // Profile persistence is best effort.
     }
-  }, [profile])
+  }, [hydrated, profile])
 
   async function post<T>(body: unknown): Promise<T> {
     const response = await fetch('/api/research', {
@@ -80,14 +111,32 @@ export default function Home() {
     return data as T
   }
 
+  function updateRequest(nextRequest: string) {
+    patchSession({ request: nextRequest })
+  }
+
+  function updateMode(nextMode: DecisionMode) {
+    patchSession({ decisionMode: nextMode })
+  }
+
   async function interpret(event: FormEvent) {
     event.preventDefault()
     setError('')
     setPhase('interpreting')
-    setReport(null)
-    setSelected(null)
+    startSession(request)
     try {
-      setSpec(await post<TripSpec>({ action: 'interpret', request }))
+      const parsed = await post<TripSpec>({ action: 'interpret', request })
+      applySessionUpdate({
+        stage: 'interpreted',
+        eventType: 'request_interpreted',
+        summary: 'Richiesta interpretata e trasformata in una specifica di viaggio.',
+        request,
+        tripSpec: parsed,
+        report: null,
+        selected: null,
+        continuation: null,
+        benchmark: null,
+      })
       setPhase('confirm')
       scrollToSection('confirm')
     } catch (caught) {
@@ -96,21 +145,34 @@ export default function Home() {
     }
   }
 
-  async function research(nextRequest = request) {
+  async function research(nextRequest = request, refinementText?: string) {
     if (!spec) return
     setError('')
     setPhase('researching')
-    setContinuation(null)
-    setBenchmark(null)
+    patchSession({ continuation: null, benchmark: null })
     try {
-      setReport(await post<TravelReport>({
+      const nextReport = await post<TravelReport>({
         action: 'research',
         request: nextRequest,
         tripSpec: spec,
         decisionMode: mode,
         profile,
-      }))
-      setSelected(null)
+      })
+      applySessionUpdate({
+        stage: 'researched',
+        eventType: refinementText ? 'option_refined' : 'research_completed',
+        summary: refinementText
+          ? `Ricerca aggiornata: ${refinementText}`
+          : 'Ricerca completata e opzioni ordinate.',
+        request: nextRequest,
+        tripSpec: spec,
+        report: nextReport,
+        selected: null,
+        continuation: null,
+        benchmark: null,
+        refinement: refinementText,
+      })
+      setShowAll(false)
       setPhase('confirm')
       scrollToSection('report')
     } catch (caught) {
@@ -119,30 +181,50 @@ export default function Home() {
     }
   }
 
+  function selectResult(result: TravelResult) {
+    applySessionUpdate({
+      stage: 'selected',
+      eventType: 'option_selected',
+      summary: `Opzione selezionata: ${result.title}.`,
+      selected: result,
+      continuation: null,
+      benchmark: null,
+    })
+  }
+
   function choose(result: TravelResult) {
-    setSelected(result)
-    setContinuation(null)
-    setBenchmark(null)
-    setSaved(false)
+    selectResult(result)
     scrollToSection('selected-trip')
   }
 
   async function continueTrip(candidate?: TravelResult) {
     const target = candidate || selected
     if (!spec || !target) return
-    setSelected(target)
+    if (selected?.title !== target.title) {
+      selectResult(target)
+    } else {
+      patchSession({ continuation: null, benchmark: null })
+    }
     setError('')
-    setContinuation(null)
-    setBenchmark(null)
     setPhase('continuing')
     try {
-      setContinuation(await post<TravelContinuation>({
+      const nextContinuation = await post<TravelContinuation>({
         action: 'continue',
         request,
         tripSpec: spec,
         selected: target,
         profile,
-      }))
+      })
+      applySessionUpdate({
+        stage: nextContinuation.state === 'bookable' ? 'ready' : 'verified',
+        eventType: 'verification_completed',
+        summary: nextContinuation.state === 'bookable'
+          ? 'Opzione verificata e pronta per il prossimo passo di prenotazione.'
+          : 'Verifica completata; restano elementi da confermare.',
+        selected: target,
+        continuation: nextContinuation,
+        benchmark: null,
+      })
       setPhase('confirm')
       scrollToSection('selected-trip')
     } catch (caught) {
@@ -153,14 +235,25 @@ export default function Home() {
 
   async function getBenchmark() {
     if (!spec || !selected) return
+    setError('')
     setPhase('benchmarking')
     try {
-      setBenchmark(await post<TravelBenchmark>({
+      const nextBenchmark = await post<TravelBenchmark>({
         action: 'benchmark',
         request,
         tripSpec: spec,
         selected,
-      }))
+      })
+      applySessionUpdate({
+        stage: session?.stage === 'ready'
+          ? 'ready'
+          : session?.stage === 'verified'
+            ? 'verified'
+            : 'selected',
+        eventType: 'benchmark_completed',
+        summary: 'Benchmark di prezzo completato e salvato nella sessione.',
+        benchmark: nextBenchmark,
+      })
       setPhase('confirm')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Errore')
@@ -169,30 +262,18 @@ export default function Home() {
   }
 
   async function refine(text = refinement) {
-    if (!selected || !text.trim()) return
-    const nextRequest =
-      `${request}\n\nMantieni come riferimento questa opzione: ${selected.title}. `
-      + `Migliorala così: ${text.trim()}`
-    setRequest(nextRequest)
+    const normalized = text.trim()
+    if (!selected || !normalized) return
+    const nextRequest = refinementRequest(request, selected, normalized)
+    patchSession({ request: nextRequest })
     setRefinement('')
-    await research(nextRequest)
-  }
-
-  function save() {
-    if (!selected || !spec) return
-    localStorage.setItem('atlas-selected-trip', JSON.stringify({
-      selected,
-      spec,
-      request,
-      savedAt: new Date().toISOString(),
-    }))
-    setSaved(true)
+    await research(nextRequest, normalized)
   }
 
   function editRequest() {
-    setSpec(null)
-    setReport(null)
-    setSelected(null)
+    startSession(request)
+    setError('')
+    setPhase('idle')
   }
 
   return (
@@ -212,7 +293,7 @@ export default function Home() {
         request={request}
         error={error}
         interpreting={phase === 'interpreting'}
-        onRequestChange={setRequest}
+        onRequestChange={updateRequest}
         onSubmit={interpret}
       />
 
@@ -221,7 +302,7 @@ export default function Home() {
           spec={spec}
           mode={mode}
           researching={phase === 'researching'}
-          onModeChange={setMode}
+          onModeChange={updateMode}
           onResearch={() => research()}
           onEditRequest={editRequest}
         />
@@ -257,16 +338,25 @@ export default function Home() {
           continuation={continuation}
           benchmark={benchmark}
           refinement={refinement}
-          saved={saved}
           continuing={phase === 'continuing'}
           benchmarking={phase === 'benchmarking'}
           onContinue={() => continueTrip()}
-          onSave={save}
           onRefinementChange={setRefinement}
           onRefine={refine}
           onBenchmark={getBenchmark}
         />
       )}
+
+      {restoredFromStorage
+        && !restoredNoticeDismissed
+        && session
+        && session.stage !== 'draft' && (
+          <SessionRestoredNotice
+            request={session.request}
+            stage={session.stage}
+            onDismiss={() => setRestoredNoticeDismissed(true)}
+          />
+        )}
     </main>
   )
 }

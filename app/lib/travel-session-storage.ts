@@ -21,15 +21,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-export function loadTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+export function loadTravelSession<
+  TSpec = unknown,
+  TResult = unknown,
+  TReport = unknown,
+  TContinuation = unknown,
+  TBenchmark = unknown,
+>(
   storage: StorageLike,
-): TravelSession<TSpec, TResult, TReport> | null {
-  return parseTravelSession<TSpec, TResult, TReport>(storage.getItem(ATLAS_SESSION_KEY))
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> | null {
+  return parseTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
+    storage.getItem(ATLAS_SESSION_KEY),
+  )
 }
 
-export function persistTravelSession<TSpec, TResult, TReport>(
+export function persistTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
   storage: StorageLike,
-  session: TravelSession<TSpec, TResult, TReport>,
+  session: TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
 ) {
   storage.setItem(ATLAS_SESSION_KEY, JSON.stringify(session))
   storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
@@ -79,13 +87,25 @@ export function migrateLegacySelectedTrip<TSpec = unknown, TResult = unknown>(
   }
 }
 
-export function loadOrMigrateTravelSession<TSpec = unknown, TResult = unknown, TReport = unknown>(
+export function loadOrMigrateTravelSession<
+  TSpec = unknown,
+  TResult = unknown,
+  TReport = unknown,
+  TContinuation = unknown,
+  TBenchmark = unknown,
+>(
   storage: StorageLike,
-): TravelSession<TSpec, TResult, TReport> | null {
-  const current = loadTravelSession<TSpec, TResult, TReport>(storage)
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> | null {
+  const current = loadTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(storage)
   if (current) {
     storage.removeItem(LEGACY_SELECTED_TRIP_KEY)
     return current
   }
-  return migrateLegacySelectedTrip<TSpec, TResult>(storage) as TravelSession<TSpec, TResult, TReport> | null
+  return migrateLegacySelectedTrip<TSpec, TResult>(storage) as TravelSession<
+    TSpec,
+    TResult,
+    TReport,
+    TContinuation,
+    TBenchmark
+  > | null
 }
