@@ -1,5 +1,6 @@
 import './globals.css'
 import './decision-intelligence.css'
+import './travel-journey.css'
 import TravelSessionBridge from './components/travel-session-bridge'
 
 export const metadata = {

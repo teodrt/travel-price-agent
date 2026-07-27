@@ -1,48 +1,272 @@
 'use client'
-import { FormEvent, useEffect, useMemo, useState } from 'react'
 
-type Mode='best_value'|'cheapest'|'comfort'|'best_hotel'|'lowest_risk'
-type Profile={homeAirport:string|null;preferredAirlines:string[];avoidedAirlines:string[];avoidEarlyFlights:boolean;avoidSelfTransfer:boolean;preferFreeCancellation:boolean;minimumHotelRating:number|null;preferredAreas:string[]}
-type Spec={origin:string;destination:string;departureDate:string;returnDate:string;hotelCheckIn:string;hotelCheckOut:string;nights:number;adults:number;children:number;rooms:number;budgetAmount:number|null;budgetCurrency:string|null;maxStops:number|null;baggageRequired:boolean;minimumHotelStars:number|null;locationRequirement:string|null;dateFlexibilityDays:number;assumedYear:boolean;ambiguityWarning:string|null;blockingQuestions:string[];clarifications:{type:'blocking'|'assumption'|'scenario';question:string;reason:string}[];hardConstraints:string[];preferences:string[]}
-type Check={label:string;status:'pass'|'fail'|'unknown';detail:string}; type Source={name:string;url:string;supports:string;checkedAt:string}
-type Result={title:string;category:'flight'|'hotel'|'package'|'insight';scenario:Mode|'other';verificationLevel:'verified'|'partial'|'indicative';summary:string;whyItMatters:string;opportunityCost:string;counterfactual:string;pros:string[];cons:string[];startDate:string|null;endDate:string|null;nightsCovered:number|null;travellersCovered:number|null;roomsCovered:number|null;stops:number|null;durationMinutes:number|null;hotelStars:number|null;hotelRating:number|null;locationScore:number|null;flexibilityScore:number|null;selfTransfer:boolean|null;airportChange:boolean|null;overnightLayover:boolean|null;price:{amount:number|null;currency:string|null;basis:string;includesTaxes:string;includesBaggage:string;verifiedTotalAmount:number|null;unverifiedCosts:string[]};constraints:Check[];timelineWarnings:string[];sources:Source[];confidence:'high'|'medium'|'low';matchesHardConstraints:boolean;rejectionReason:string|null;score:number}
-type Report={headline:string;overview:string;tripSpec:Spec;results:Result[];recommendation:string;decisionExplanation:string;nextChecks:string[];providerStatuses:{provider:string;status:string;detail:string}[];searchedAt:string;execution:{maxTurns:number;maxResults:number;note:string}}
-type Continue={state:'bookable'|'not_yet_released'|'needs_confirmation'|'unavailable';title:string;message:string;practicalNextStep:string;confirmed:string[];unresolved:string[];bookingLinks:{label:string;url:string;component:string}[];canBenchmark:boolean;benchmarkSuggestion:string|null;checkedAt:string}
-type Benchmark={headline:string;summary:string;comparableDates:string;estimatedRange:string;caveats:string[];sources:Source[];checkedAt:string}
+import { FormEvent, useEffect, useState } from 'react'
+import { SearchComposer } from './components/travel/search-composer'
+import { SelectedJourney } from './components/travel/selected-journey'
+import { TravelReportSection } from './components/travel/travel-report'
+import { TripConfirmation } from './components/travel/trip-confirmation'
+import {
+  DecisionMode,
+  TravelBenchmark,
+  TravelContinuation,
+  TravelProfile,
+  TravelReport,
+  TravelResult,
+  TripSpec,
+} from './lib/travel-types'
+import { DEFAULT_PROFILE, DEFAULT_REQUEST } from './lib/travel-ui'
 
-const PROFILE:Profile={homeAirport:'BCN',preferredAirlines:[],avoidedAirlines:[],avoidEarlyFlights:false,avoidSelfTransfer:true,preferFreeCancellation:true,minimumHotelRating:8,preferredAreas:[]}
-const MODES:{id:Mode;title:string;subtitle:string}[]=[{id:'best_value',title:'Miglior valore',subtitle:'Prezzo, comfort e qualità'},{id:'cheapest',title:'Più economico',subtitle:'Riduce il totale'},{id:'comfort',title:'Più comodo',subtitle:'Meno tempo e attriti'},{id:'best_hotel',title:'Hotel migliore',subtitle:'Rating e posizione'},{id:'lowest_risk',title:'Meno rischi',subtitle:'Più solidità'}]
-const LABEL:Record<Result['scenario'],string>={best_value:'Miglior equilibrio',cheapest:'Risparmio massimo',comfort:'Comfort',best_hotel:'Hotel migliore',lowest_risk:'Rischio minimo',other:'Alternativa'}
-const EXAMPLES=['Tokyo · 8 notti · €2.800','New York · 5 notti · €2.000','Weekend europeo · sotto €600']
-function money(n:number|null,c:string|null){if(n===null)return null;try{return c?new Intl.NumberFormat('it-IT',{style:'currency',currency:c,maximumFractionDigits:0}).format(n):String(n)}catch{return `${n} ${c||''}`.trim()}}
-function date(v:string){const d=new Date(`${v}T00:00:00`);return Number.isNaN(d.getTime())?v:new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'short'}).format(d)}
-function conf(r:Result){const p=r.constraints.filter(x=>x.status==='pass').length;return Math.round(((r.constraints.length?p/r.constraints.length:0)*.65+Math.min(r.sources.length,3)/3*.35)*100)}
-function quality(r:Result){return Math.max(20,Math.min(95,Math.round(((r.hotelRating??7)/10)*35+((r.locationScore??60)/100)*25+(r.selfTransfer?5:20)+(r.stops===null?8:Math.max(0,15-r.stops*5)))))}
+type PagePhase =
+  | 'idle'
+  | 'interpreting'
+  | 'confirm'
+  | 'researching'
+  | 'continuing'
+  | 'benchmarking'
 
-export default function Home(){
- const [request,setRequest]=useState('Weekend a dicembre da Barcellona a Londra con hotel vicino Piccadilly, volo e hotel inclusi.')
- const [spec,setSpec]=useState<Spec|null>(null),[report,setReport]=useState<Report|null>(null),[selected,setSelected]=useState<Result|null>(null)
- const [continuation,setContinuation]=useState<Continue|null>(null),[benchmark,setBenchmark]=useState<Benchmark|null>(null)
- const [phase,setPhase]=useState('idle'),[error,setError]=useState(''),[mode,setMode]=useState<Mode>('best_value'),[profile,setProfile]=useState<Profile>(PROFILE)
- const [refinement,setRefinement]=useState(''),[saved,setSaved]=useState(false),[showAll,setShowAll]=useState(false)
- useEffect(()=>{try{const p=localStorage.getItem('atlas-travel-profile');if(p)setProfile({...PROFILE,...JSON.parse(p)});const s=localStorage.getItem('atlas-selected-trip');if(s){const x=JSON.parse(s);setSelected(x.selected);setSpec(x.spec);setRequest(x.request);setSaved(true)}}catch{}},[])
- useEffect(()=>{try{localStorage.setItem('atlas-travel-profile',JSON.stringify(profile))}catch{}},[profile])
- const canSearch=useMemo(()=>!!spec&&!spec.blockingQuestions.length,[spec]); const results=report?(showAll?report.results:report.results.slice(0,3)):[]
- async function post(body:unknown){const r=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Operazione non riuscita');return d}
- async function interpret(e:FormEvent){e.preventDefault();setError('');setPhase('interpreting');setReport(null);setSelected(null);try{setSpec(await post({action:'interpret',request}));setPhase('confirm');setTimeout(()=>document.getElementById('confirm')?.scrollIntoView({behavior:'smooth'}),50)}catch(e){setError(e instanceof Error?e.message:'Errore');setPhase('idle')}}
- async function research(next=request){if(!spec)return;setError('');setPhase('researching');setContinuation(null);setBenchmark(null);try{setReport(await post({action:'research',request:next,tripSpec:spec,decisionMode:mode,profile}));setSelected(null);setPhase('confirm');setTimeout(()=>document.getElementById('report')?.scrollIntoView({behavior:'smooth'}),50)}catch(e){setError(e instanceof Error?e.message:'Errore');setPhase('confirm')}}
- function choose(item:Result){setSelected(item);setContinuation(null);setBenchmark(null);setSaved(false);setTimeout(()=>document.getElementById('selected-trip')?.scrollIntoView({behavior:'smooth'}),50)}
- async function continueTrip(candidate?:Result){const target=candidate||selected;if(!spec||!target)return;setSelected(target);setError('');setContinuation(null);setBenchmark(null);setPhase('continuing');try{setContinuation(await post({action:'continue',request,tripSpec:spec,selected:target,profile}));setPhase('confirm');setTimeout(()=>document.getElementById('selected-trip')?.scrollIntoView({behavior:'smooth'}),50)}catch(e){setError(e instanceof Error?e.message:'Errore');setPhase('confirm')}}
- async function getBenchmark(){if(!spec||!selected)return;setPhase('benchmarking');try{setBenchmark(await post({action:'benchmark',request,tripSpec:spec,selected}));setPhase('confirm')}catch(e){setError(e instanceof Error?e.message:'Errore');setPhase('confirm')}}
- async function refine(text=refinement){if(!selected||!text.trim())return;const next=`${request}\n\nMantieni come riferimento questa opzione: ${selected.title}. Migliorala così: ${text.trim()}`;setRequest(next);setRefinement('');await research(next)}
- function save(){if(!selected||!spec)return;localStorage.setItem('atlas-selected-trip',JSON.stringify({selected,spec,request,savedAt:new Date().toISOString()}));setSaved(true)}
- return <main><style jsx global>{`.optionActions,.journeyActions,.quickNext{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.optionActions button,.journeyActions button,.quickNext button,.refineBox button{min-height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.1);font-weight:850;cursor:pointer;background:rgba(255,255,255,.04);color:white}.primaryFlow,.choose,.refineBox button{background:linear-gradient(135deg,#a6c4ff,#a88cff)!important;color:#07101d!important;border:0!important}.selectedJourney{margin:30px 0;border-radius:30px;padding:26px}.selectedHeader{display:flex;justify-content:space-between;gap:18px}.selectedHeader h2{margin:6px 0 8px;font-size:clamp(28px,5vw,42px)}.statusPill{height:max-content;padding:9px 12px;border-radius:999px;font-size:12px;font-weight:900;background:rgba(143,157,255,.12);color:#c5ceff}.statusPill.bookable{background:rgba(84,220,150,.12);color:#8ef0bd}.statusPill.not_yet_released{background:rgba(255,196,100,.1);color:#ffd18b}.statusPill.unavailable{background:rgba(255,100,120,.12);color:#ffb0ba}.selectionFacts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.selectionFacts div,.evidenceCols>div{padding:14px;border-radius:15px;background:rgba(255,255,255,.035)}.selectionFacts span,.evidenceCols span{display:block;color:#8490a2;font-size:11px;margin-bottom:5px}.refineBox{display:grid;grid-template-columns:1fr auto;gap:10px;margin-top:14px}.refineBox input{min-height:48px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035);color:white;padding:0 14px}.continuationCard{margin-top:20px;padding:22px;border-radius:22px;background:linear-gradient(145deg,rgba(34,40,59,.9),rgba(18,22,32,.95));border:1px solid rgba(159,171,255,.16)}.continuationCard h3{font-size:clamp(24px,4vw,34px);margin:8px 0}.whatNow{padding:16px;border-radius:16px;background:rgba(255,255,255,.04);margin:16px 0}.evidenceCols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bookingLinks{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.bookingLinks a{padding:13px 16px;border-radius:13px;background:#eef2ff;color:#07101d;text-decoration:none;font-weight:900}.benchmarkCard{margin-top:16px;padding:18px;border-radius:18px;background:rgba(126,145,255,.07);border:1px solid rgba(126,145,255,.15)}.scorePair{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.scorePair span{padding:8px 10px;border-radius:999px;background:rgba(255,255,255,.05);font-size:12px}.selectedMark{outline:2px solid rgba(151,147,255,.8)}.savedNote{color:#8de9ba;font-weight:800}@media(max-width:600px){.selectionFacts,.evidenceCols{grid-template-columns:1fr 1fr}.selectedHeader{display:block}}@media(max-width:470px){.optionActions,.journeyActions,.quickNext,.selectionFacts,.evidenceCols,.refineBox{grid-template-columns:1fr}}`}</style>
- <nav className="topbar"><a className="brand" href="#top"><span>✦</span> Atlas</a><div className="trustPill"><i/> AI travel adviser</div></nav>
- <section className="hero" id="top"><div className="heroGlow"/><span className="badge">TRAVEL INTELLIGENCE</span><h1>Trova il viaggio giusto.<br/><em>Poi portalo fino alla decisione.</em></h1><p>Atlas interpreta, confronta e accompagna la scelta fino al prossimo passo utile.</p></section>
- <form className="searchComposer" onSubmit={interpret}><div className="composerTop"><span className="spark">✦</span><label htmlFor="trip">Descrivi il viaggio</label></div><textarea id="trip" value={request} onChange={e=>setRequest(e.target.value)} minLength={10}/><div className="composerFooter"><span className="privacyNote">Date, budget e preferenze in linguaggio naturale</span><button className="primaryAction">{phase==='interpreting'?'Interpreto…':'Continua →'}</button></div>{error&&<p className="error">{error}</p>}</form><div className="exampleChips">{EXAMPLES.map(x=><button type="button" key={x} onClick={()=>setRequest(x)}>{x}</button>)}</div>
- {spec&&<section id="confirm" className="confirmSection anchorOffset"><div className="sectionLead"><span className="eyebrow">CONFERMA</span><h2>Ho capito questo viaggio</h2><p>Scegli come vuoi che Atlas prenda la decisione.</p></div><article className="tripSummary card"><div className="routeHero"><div><small>PARTENZA</small><strong>{spec.origin}</strong><span>{date(spec.departureDate)}</span></div><div className="routeLine"><span>✈</span></div><div><small>DESTINAZIONE</small><strong>{spec.destination}</strong><span>{date(spec.returnDate)}</span></div></div><div className="summaryMetrics"><div><span>Durata</span><b>{spec.nights} notti</b></div><div><span>Viaggiatori</span><b>{spec.adults+spec.children}</b></div><div><span>Camere</span><b>{spec.rooms}</b></div><div><span>Budget</span><b>{money(spec.budgetAmount,spec.budgetCurrency)||'Non indicato'}</b></div></div>{spec.clarifications?.filter(x=>x.type!=='blocking').map(x=><div className={`clarification ${x.type}`} key={x.question}><b>{x.type==='assumption'?'Ipotesi da confermare':'Confronterò più scenari'}</b><span>{x.question}</span><small>{x.reason}</small></div>)}</article><section className="decisionSection"><div className="sectionMini"><span className="eyebrow">PRIORITÀ</span><h3>Come devo decidere?</h3></div><div className="modeGrid">{MODES.map(m=><button type="button" key={m.id} className={mode===m.id?'selected':''} onClick={()=>setMode(m.id)}><b>{m.title}</b><span>{m.subtitle}</span></button>)}</div></section><div className="confirmActions"><button onClick={()=>research()} disabled={!canSearch||phase==='researching'}>{phase==='researching'?'Ricerca in corso…':`Cerca: ${MODES.find(x=>x.id===mode)?.title}`}</button><button className="secondary" onClick={()=>{setSpec(null);setReport(null);setSelected(null)}}>Modifica richiesta</button></div></section>}
- {phase==='researching'&&<section className="researchExperience card"><div className="researchOrb">✦</div><div className="researchCopy"><span className="eyebrow">RICERCA</span><h2>Sto costruendo opzioni realmente diverse</h2><p>Confronto qualità, prezzo, comfort e rischio.</p></div></section>}
- {report&&<section className="report anchorOffset" id="report"><div className="reportHero"><div><span className="eyebrow">ANALISI COMPLETATA</span><h2>{report.headline}</h2><p>{report.overview}</p></div></div><article className="recommendation spotlightCard"><div className="spotlightIcon">✦</div><div><span className="eyebrow">VERDETTO ATLAS</span><h2>Da quale partirei</h2><p>{report.recommendation}</p><div className="decisionWhy"><b>Perché</b><span>{report.decisionExplanation}</span></div></div></article><div className="resultsHeading"><div><span className="eyebrow">SCENARI</span><h2>Scegli quale approfondire</h2></div><span>{report.results.length} analizzati</span></div><div className="resultList">{results.map((item,i)=><article className={`resultCard ${item.verificationLevel} ${selected===item?'selectedMark':''}`} key={`${item.title}-${i}`}><div className="resultTopline"><span className="rankBadge">{LABEL[item.scenario]}</span><span className={`level ${item.verificationLevel}`}>{item.verificationLevel==='verified'?'Verificata':item.verificationLevel==='partial'?'Parziale':'Da verificare'}</span></div><div className="resultHeader"><div><span className="resultMeta">{item.category}</span><h3>{item.title}</h3></div></div><div className="heroPrice"><strong>{money(item.price.verifiedTotalAmount,item.price.currency)||money(item.price.amount,item.price.currency)||'Prezzo da verificare'}</strong></div><p className="resultSummary">{item.summary}</p><div className="scorePair"><span><b>Qualità {quality(item)}/100</b></span><span><b>Confidenza {conf(item)}%</b></span></div><div className="why"><b>Perché ha senso</b><span>{item.whyItMatters}</span></div><div className="tradeoff"><b>Compromesso</b><span>{item.opportunityCost}</span></div><div className="optionActions"><button className="choose" onClick={()=>choose(item)}>Scegli questa opzione</button><button onClick={()=>continueTrip(item)}>Continua con questa</button></div><details className="resultDetails"><summary>Dettagli e fonti</summary><div className="checklist">{item.constraints.map(c=><div className={`checkRow ${c.status}`} key={c.label}><span>{c.status==='pass'?'✓':c.status==='fail'?'!':'?'}</span><div><b>{c.label}</b><small>{c.detail}</small></div></div>)}</div><div className="sources">{item.sources.map(s=><div className="sourceItem" key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.name} ↗</a><span>{s.supports}</span></div>)}</div></details></article>)}</div>{report.results.length>3&&<button className="showMore" onClick={()=>setShowAll(!showAll)}>{showAll?'Mostra meno':`Mostra altre ${report.results.length-3} opzioni`}</button>}</section>}
- {selected&&<section id="selected-trip" className="selectedJourney card anchorOffset"><div className="selectedHeader"><div><span className="eyebrow">IL TUO VIAGGIO</span><h2>{selected.title}</h2><p>{selected.summary}</p></div><span className={`statusPill ${continuation?.state||''}`}>{continuation?continuation.state==='bookable'?'Prenotabile':continuation.state==='not_yet_released'?'Scelta salvabile':continuation.state==='unavailable'?'Da cambiare':'Da completare':'Selezionata'}</span></div><div className="selectionFacts"><div><span>Prezzo</span><b>{money(selected.price.verifiedTotalAmount,selected.price.currency)||money(selected.price.amount,selected.price.currency)||'Da verificare'}</b></div><div><span>Date</span><b>{spec?`${date(spec.departureDate)}–${date(spec.returnDate)}`:'—'}</b></div><div><span>Persone</span><b>{spec?spec.adults+spec.children:'—'}</b></div><div><span>Priorità</span><b>{MODES.find(x=>x.id===mode)?.title}</b></div></div><div className="journeyActions"><button className="primaryFlow" onClick={()=>continueTrip()} disabled={phase==='continuing'}>{phase==='continuing'?'Controllo il prossimo passo…':'Continua con questa soluzione'}</button><button onClick={save}>{saved?'Salvato':'Salva questo viaggio'}</button></div>{saved&&<p className="savedNote">✓ Salvato su questo dispositivo.</p>}<div className="refineBox"><input value={refinement} onChange={e=>setRefinement(e.target.value)} placeholder="Es. stesso volo ma hotel migliore, oppure riduci di €150"/><button onClick={()=>refine()} disabled={!refinement.trim()}>Migliora questa scelta</button></div>{continuation&&<div className="continuationCard"><span className="eyebrow">PROSSIMO PASSO</span><h3>{continuation.title}</h3><p>{continuation.message}</p><div className="whatNow"><b>Cosa fare adesso</b><p>{continuation.practicalNextStep}</p></div><div className="evidenceCols"><div><span>Quello che sappiamo</span>{continuation.confirmed.length?continuation.confirmed.map(x=><p key={x}>✓ {x}</p>):<p>Nessun elemento ancora confermato.</p>}</div><div><span>Quello che manca</span>{continuation.unresolved.length?continuation.unresolved.map(x=><p key={x}>• {x}</p>):<p>Niente: puoi procedere.</p>}</div></div>{continuation.state==='bookable'&&continuation.bookingLinks.length>0&&<div className="bookingLinks">{continuation.bookingLinks.map(l=><a key={l.url} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>}<div className="quickNext"><button onClick={()=>refine('Trova un hotel migliore mantenendo il resto il più possibile invariato')}>Hotel migliore</button><button onClick={()=>refine('Riduci il prezzo mantenendo date e destinazione')}>Risparmia</button><button onClick={()=>refine('Cerca date alternative vicine e più convenienti')}>Cambia date</button>{continuation.canBenchmark&&<button className="primaryFlow" onClick={getBenchmark}>{phase==='benchmarking'?'Cerco un confronto reale…':'Stima con date comparabili'}</button>}</div></div>}{benchmark&&<div className="benchmarkCard"><span className="eyebrow">BENCHMARK REALE</span><h3>{benchmark.headline}</h3><p>{benchmark.summary}</p><div className="selectionFacts"><div><span>Date confrontate</span><b>{benchmark.comparableDates}</b></div><div><span>Fascia osservata</span><b>{benchmark.estimatedRange}</b></div></div>{benchmark.caveats.map(x=><p key={x}>• {x}</p>)}<details><summary>Fonti</summary>{benchmark.sources.map(s=><p key={s.url}><a href={s.url} target="_blank" rel="noreferrer">{s.name} ↗</a></p>)}</details></div>}</section>}
- </main>
+function scrollToSection(id: string) {
+  window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 50)
+}
+export default function Home() {
+  const [request, setRequest] = useState(DEFAULT_REQUEST)
+  const [spec, setSpec] = useState<TripSpec | null>(null)
+  const [report, setReport] = useState<TravelReport | null>(null)
+  const [selected, setSelected] = useState<TravelResult | null>(null)
+  const [continuation, setContinuation] = useState<TravelContinuation | null>(null)
+  const [benchmark, setBenchmark] = useState<TravelBenchmark | null>(null)
+  const [phase, setPhase] = useState<PagePhase>('idle')
+  const [error, setError] = useState('')
+  const [mode, setMode] = useState<DecisionMode>('best_value')
+  const [profile, setProfile] = useState<TravelProfile>(DEFAULT_PROFILE)
+  const [refinement, setRefinement] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+
+  useEffect(() => {
+    try {
+      const persistedProfile = localStorage.getItem('atlas-travel-profile')
+      if (persistedProfile) {
+        setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(persistedProfile) })
+      }
+      const persistedTrip = localStorage.getItem('atlas-selected-trip')
+      if (persistedTrip) {
+        const restored = JSON.parse(persistedTrip)
+        setSelected(restored.selected)
+        setSpec(restored.spec)
+        setRequest(restored.request)
+        setSaved(true)
+      }
+    } catch {
+      // Invalid local preferences should not prevent the app from loading.
+    }
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('atlas-travel-profile', JSON.stringify(profile))
+    } catch {
+      // Profile persistence is best effort.
+    }
+  }, [profile])
+
+  async function post<T>(body: unknown): Promise<T> {
+    const response = await fetch('/api/research', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'Operazione non riuscita')
+    return data as T
+  }
+
+  async function interpret(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setPhase('interpreting')
+    setReport(null)
+    setSelected(null)
+    try {
+      setSpec(await post<TripSpec>({ action: 'interpret', request }))
+      setPhase('confirm')
+      scrollToSection('confirm')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Errore')
+      setPhase('idle')
+    }
+  }
+
+  async function research(nextRequest = request) {
+    if (!spec) return
+    setError('')
+    setPhase('researching')
+    setContinuation(null)
+    setBenchmark(null)
+    try {
+      setReport(await post<TravelReport>({
+        action: 'research',
+        request: nextRequest,
+        tripSpec: spec,
+        decisionMode: mode,
+        profile,
+      }))
+      setSelected(null)
+      setPhase('confirm')
+      scrollToSection('report')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Errore')
+      setPhase('confirm')
+    }
+  }
+
+  function choose(result: TravelResult) {
+    setSelected(result)
+    setContinuation(null)
+    setBenchmark(null)
+    setSaved(false)
+    scrollToSection('selected-trip')
+  }
+
+  async function continueTrip(candidate?: TravelResult) {
+    const target = candidate || selected
+    if (!spec || !target) return
+    setSelected(target)
+    setError('')
+    setContinuation(null)
+    setBenchmark(null)
+    setPhase('continuing')
+    try {
+      setContinuation(await post<TravelContinuation>({
+        action: 'continue',
+        request,
+        tripSpec: spec,
+        selected: target,
+        profile,
+      }))
+      setPhase('confirm')
+      scrollToSection('selected-trip')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Errore')
+      setPhase('confirm')
+    }
+  }
+
+  async function getBenchmark() {
+    if (!spec || !selected) return
+    setPhase('benchmarking')
+    try {
+      setBenchmark(await post<TravelBenchmark>({
+        action: 'benchmark',
+        request,
+        tripSpec: spec,
+        selected,
+      }))
+      setPhase('confirm')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Errore')
+      setPhase('confirm')
+    }
+  }
+
+  async function refine(text = refinement) {
+    if (!selected || !text.trim()) return
+    const nextRequest =
+      `${request}\n\nMantieni come riferimento questa opzione: ${selected.title}. `
+      + `Migliorala così: ${text.trim()}`
+    setRequest(nextRequest)
+    setRefinement('')
+    await research(nextRequest)
+  }
+
+  function save() {
+    if (!selected || !spec) return
+    localStorage.setItem('atlas-selected-trip', JSON.stringify({
+      selected,
+      spec,
+      request,
+      savedAt: new Date().toISOString(),
+    }))
+    setSaved(true)
+  }
+
+  function editRequest() {
+    setSpec(null)
+    setReport(null)
+    setSelected(null)
+  }
+
+  return (
+    <main>
+      <nav className="topbar">
+        <a className="brand" href="#top"><span>✦</span> Atlas</a>
+        <div className="trustPill"><i /> AI travel adviser</div>
+      </nav>
+      <section className="hero" id="top">
+        <div className="heroGlow" />
+        <span className="badge">TRAVEL INTELLIGENCE</span>
+        <h1>Trova il viaggio giusto.<br /><em>Poi portalo fino alla decisione.</em></h1>
+        <p>Atlas interpreta, confronta e accompagna la scelta fino al prossimo passo utile.</p>
+      </section>
+
+      <SearchComposer
+        request={request}
+        error={error}
+        interpreting={phase === 'interpreting'}
+        onRequestChange={setRequest}
+        onSubmit={interpret}
+      />
+
+      {spec && (
+        <TripConfirmation
+          spec={spec}
+          mode={mode}
+          researching={phase === 'researching'}
+          onModeChange={setMode}
+          onResearch={() => research()}
+          onEditRequest={editRequest}
+        />
+      )}
+
+      {phase === 'researching' && (
+        <section className="researchExperience card">
+          <div className="researchOrb">✦</div>
+          <div className="researchCopy">
+            <span className="eyebrow">RICERCA</span>
+            <h2>Sto costruendo opzioni realmente diverse</h2>
+            <p>Confronto qualità, prezzo, comfort e rischio.</p>
+          </div>
+        </section>
+      )}
+
+      {report && (
+        <TravelReportSection
+          report={report}
+          selected={selected}
+          showAll={showAll}
+          onShowAllChange={setShowAll}
+          onChoose={choose}
+          onContinue={continueTrip}
+        />
+      )}
+
+      {selected && (
+        <SelectedJourney
+          selected={selected}
+          spec={spec}
+          mode={mode}
+          continuation={continuation}
+          benchmark={benchmark}
+          refinement={refinement}
+          saved={saved}
+          continuing={phase === 'continuing'}
+          benchmarking={phase === 'benchmarking'}
+          onContinue={() => continueTrip()}
+          onSave={save}
+          onRefinementChange={setRefinement}
+          onRefine={refine}
+          onBenchmark={getBenchmark}
+        />
+      )}
+    </main>
+  )
 }
