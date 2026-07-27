@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  BookingCandidate,
+  BookingTrip,
+  prepareBookingIntents,
+} from '../lib/booking-intent'
+
+const trip: BookingTrip = {
+  origin: 'Barcelona',
+  destination: 'London',
+  departureDate: '2026-12-10',
+  returnDate: '2026-12-13',
+  hotelCheckIn: '2026-12-10',
+  hotelCheckOut: '2026-12-13',
+  nights: 3,
+  adults: 2,
+  children: 0,
+  rooms: 1,
+}
+
+const selection = {
+  title: 'Thistle London Piccadilly',
+  category: 'hotel' as const,
+  sources: [{ url: 'https://www.thistle.com/hotels/london/piccadilly/' }],
+}
+
+test('prepares an Expedia search that preserves the full lodging query', () => {
+  const intents = prepareBookingIntents({
+    candidates: [],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].provider, 'Expedia')
+  assert.equal(intents[0].actionability, 'prefilled_search')
+
+  const url = new URL(intents[0].url)
+  assert.equal(url.searchParams.get('CityName'), 'Thistle London Piccadilly')
+  assert.equal(url.searchParams.get('InDate'), trip.hotelCheckIn)
+  assert.equal(url.searchParams.get('OutDate'), trip.hotelCheckOut)
+  assert.equal(url.searchParams.get('adults'), '2')
+  assert.equal(url.searchParams.get('rooms'), '1')
+})
+
+test('upgrades Expedia to an exact property handoff only when the ID is evidenced by a URL', () => {
+  const intents = prepareBookingIntents({
+    candidates: [{
+      label: 'Expedia',
+      url: 'https://www.expedia.com/Hotel-Search?selected=113176254',
+      component: 'hotel',
+      propertyName: 'Thistle London Piccadilly',
+      productId: '999999999',
+    }],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents[0].actionability, 'exact_property')
+  assert.equal(intents[0].propertyId, '113176254')
+  assert.match(intents[0].url, /\/go\/hotel\/info\/113176254\//)
+  assert.doesNotMatch(intents[0].url, /999999999/)
+})
+
+test('rejects generic and incomplete official hotel links', () => {
+  const candidates: BookingCandidate[] = [
+    {
+      label: 'Sito ufficiale',
+      url: 'https://www.thistle.com/',
+      component: 'hotel',
+      propertyName: 'Thistle London Piccadilly',
+    },
+    {
+      label: 'Prenota',
+      url: 'https://booking.example/hotel?checkin=2026-12-10&checkout=2026-12-13',
+      component: 'hotel',
+      propertyName: 'Thistle London Piccadilly',
+    },
+  ]
+  const intents = prepareBookingIntents({
+    candidates,
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].provider, 'Expedia')
+})
+
+test('accepts an official booking engine only when dates, guests and rooms are encoded', () => {
+  const intents = prepareBookingIntents({
+    candidates: [{
+      label: 'Apri il sito ufficiale',
+      url: 'https://booking.example/hotel?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+      component: 'hotel',
+      provider: 'Thistle',
+      propertyName: 'Thistle London Piccadilly',
+    }],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 2)
+  assert.equal(intents[1].provider, 'Thistle')
+  assert.equal(intents[1].actionability, 'exact_property')
+})
+
+test('rejects expired provider handoffs', () => {
+  const intents = prepareBookingIntents({
+    candidates: [{
+      label: 'Apri il sito ufficiale',
+      url: 'https://booking.example/hotel?checkin=2026-12-10&checkout=2026-12-13&adults=2&rooms=1',
+      component: 'hotel',
+      propertyName: 'Thistle London Piccadilly',
+      expiresAt: '2026-07-27T09:59:59.000Z',
+    }],
+    trip,
+    selected: selection,
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].provider, 'Expedia')
+})
