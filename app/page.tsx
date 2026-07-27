@@ -255,6 +255,11 @@ export default function Home() {
     startSession(request, { decisionMode: mode, profile })
     setError('')
     setPhase('idle')
+    window.setTimeout(() => {
+      const requestField = document.getElementById('trip')
+      requestField?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      requestField?.focus()
+    }, 50)
   }
 
   return (
