@@ -6,6 +6,7 @@ import {
   TripSpec,
 } from '../../lib/travel-types'
 import { DECISION_MODES, formatDate, formatMoney } from '../../lib/travel-ui'
+import { BookingIntent } from '../../../lib/booking-intent'
 
 type SelectedJourneyProps = {
   selected: TravelResult
@@ -20,6 +21,7 @@ type SelectedJourneyProps = {
   onRefinementChange: (refinement: string) => void
   onRefine: (refinement?: string) => void
   onBenchmark: () => void
+  onOpenBookingIntent: (intent: BookingIntent) => void
 }
 
 function statusLabel(continuation: TravelContinuation | null) {
@@ -27,7 +29,14 @@ function statusLabel(continuation: TravelContinuation | null) {
   if (continuation.state === 'bookable') return 'Prenotabile'
   if (continuation.state === 'not_yet_released') return 'Scelta salvabile'
   if (continuation.state === 'unavailable') return 'Da cambiare'
+  if (continuation.bookingIntents?.length) return 'Passaggio pronto'
   return 'Da completare'
+}
+
+function actionabilityLabel(intent: BookingIntent) {
+  if (intent.actionability === 'checkout') return 'Checkout pronto'
+  if (intent.actionability === 'exact_property') return 'Struttura esatta'
+  return 'Ricerca precompilata'
 }
 
 export function SelectedJourney({
@@ -43,7 +52,10 @@ export function SelectedJourney({
   onRefinementChange,
   onRefine,
   onBenchmark,
+  onOpenBookingIntent,
 }: SelectedJourneyProps) {
+  const bookingIntents = continuation?.bookingIntents ?? []
+
   return (
     <section id="selected-trip" className="selectedJourney card anchorOffset">
       <div className="selectedHeader">
@@ -115,14 +127,51 @@ export function SelectedJourney({
                 : <p>Nessun limite rilevante.</p>}
             </div>
           </div>
-          {continuation.bookingLinks.length > 0 && (
-            <div className="bookingLinks">
-              <strong>Link utili per procedere</strong>
-              {continuation.bookingLinks.map((link) => (
-                <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
-                  {link.label} ↗
-                </a>
+          {bookingIntents.length > 0 ? (
+            <section className="bookingIntents">
+              <div className="bookingIntentLead">
+                <span className="eyebrow">PASSAGGI PREPARATI</span>
+                <h4>Non devi rifare la ricerca</h4>
+                <p>Atlas trasferisce al provider i dati indicati sotto.</p>
+              </div>
+              {bookingIntents.map((intent) => (
+                <article className="bookingIntent" key={intent.id}>
+                  <div className="bookingIntentTop">
+                    <span>{actionabilityLabel(intent)}</span>
+                    <small>{intent.provider}</small>
+                  </div>
+                  <h4>{intent.label}</h4>
+                  <div className="preservedFields">
+                    {intent.preservedFields.map((field) => (
+                      <span key={field}>✓ {field}</span>
+                    ))}
+                  </div>
+                  {intent.remainingSteps.length > 0 && (
+                    <p className="remainingSteps">
+                      <b>Resta:</b> {intent.remainingSteps.join(' · ')}
+                    </p>
+                  )}
+                  <a
+                    href={intent.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => onOpenBookingIntent(intent)}
+                  >
+                    Apri senza rifare la ricerca ↗
+                  </a>
+                </article>
               ))}
+            </section>
+          ) : (
+            <div className="noBookingIntent">
+              <b>Nessun passaggio precompilato disponibile</b>
+              <p>
+                Atlas non mostra homepage generiche. Puoi ripetere la verifica per
+                cercare un handoff realmente utilizzabile.
+              </p>
+              <button type="button" onClick={onContinue} disabled={continuing}>
+                {continuing ? 'Preparo il passaggio…' : 'Riprova la preparazione'}
+              </button>
             </div>
           )}
           <div className="quickNext">

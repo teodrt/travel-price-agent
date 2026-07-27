@@ -1,3 +1,5 @@
+import type { BookingIntent } from '../../lib/booking-intent'
+
 export type DecisionMode = 'best_value' | 'cheapest' | 'comfort' | 'best_hotel' | 'lowest_risk'
 
 export type TravelProfile = {
@@ -130,6 +132,7 @@ export type TravelContinuation = {
     url: string
     component: string
   }[]
+  bookingIntents?: BookingIntent[]
   canBenchmark: boolean
   benchmarkSuggestion: string | null
   checkedAt: string
@@ -144,4 +147,3 @@ export type TravelBenchmark = {
   sources: Source[]
   checkedAt: string
 }
-

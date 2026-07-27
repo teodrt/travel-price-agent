@@ -13,6 +13,7 @@ export type TravelSessionEventType =
   | 'option_refined'
   | 'verification_completed'
   | 'benchmark_completed'
+  | 'booking_handoff_opened'
   | 'session_restored'
 
 export type TravelSessionEvent = {
