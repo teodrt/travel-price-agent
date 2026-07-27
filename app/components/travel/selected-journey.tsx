@@ -36,7 +36,51 @@ function statusLabel(continuation: TravelContinuation | null) {
 function actionabilityLabel(intent: BookingIntent) {
   if (intent.actionability === 'checkout') return 'Checkout pronto'
   if (intent.actionability === 'exact_property') return 'Struttura esatta'
+  if (intent.actionability === 'exact_itinerary') return 'Itinerario esatto'
   return 'Ricerca precompilata'
+}
+
+function componentLabel(component: BookingIntent['component']) {
+  if (component === 'hotel') return 'Hotel'
+  if (component === 'flight') return 'Volo'
+  if (component === 'package') return 'Volo + hotel'
+  return 'Altro'
+}
+
+function BookingIntentCard({
+  intent,
+  onOpen,
+}: {
+  intent: BookingIntent
+  onOpen: (intent: BookingIntent) => void
+}) {
+  return (
+    <article className="bookingIntent">
+      <div className="bookingIntentTop">
+        <span>{actionabilityLabel(intent)}</span>
+        <small>{intent.provider}</small>
+      </div>
+      <h4>{intent.label}</h4>
+      <div className="preservedFields">
+        {intent.preservedFields.map((field) => (
+          <span key={field}>✓ {field}</span>
+        ))}
+      </div>
+      {intent.remainingSteps.length > 0 && (
+        <p className="remainingSteps">
+          <b>Resta:</b> {intent.remainingSteps.join(' · ')}
+        </p>
+      )}
+      <a
+        href={intent.url}
+        target="_blank"
+        rel="noreferrer"
+        onClick={() => onOpen(intent)}
+      >
+        Apri senza rifare la ricerca ↗
+      </a>
+    </article>
+  )
 }
 
 export function SelectedJourney({
@@ -55,6 +99,12 @@ export function SelectedJourney({
   onOpenBookingIntent,
 }: SelectedJourneyProps) {
   const bookingIntents = continuation?.bookingIntents ?? []
+  const groupedBookingIntents = bookingIntents.reduce<
+    Partial<Record<BookingIntent['component'], BookingIntent[]>>
+  >((groups, intent) => {
+    groups[intent.component] = [...(groups[intent.component] ?? []), intent]
+    return groups
+  }, {})
 
   return (
     <section id="selected-trip" className="selectedJourney card anchorOffset">
@@ -134,32 +184,19 @@ export function SelectedJourney({
                 <h4>Non devi rifare la ricerca</h4>
                 <p>Atlas trasferisce al provider i dati indicati sotto.</p>
               </div>
-              {bookingIntents.map((intent) => (
-                <article className="bookingIntent" key={intent.id}>
-                  <div className="bookingIntentTop">
-                    <span>{actionabilityLabel(intent)}</span>
-                    <small>{intent.provider}</small>
-                  </div>
-                  <h4>{intent.label}</h4>
-                  <div className="preservedFields">
-                    {intent.preservedFields.map((field) => (
-                      <span key={field}>✓ {field}</span>
+              {Object.entries(groupedBookingIntents).map(([component, intents]) => (
+                <section className="bookingIntentGroup" key={component}>
+                  <h5>{componentLabel(component as BookingIntent['component'])}</h5>
+                  <div className="bookingIntentGrid">
+                    {intents?.map((intent) => (
+                      <BookingIntentCard
+                        intent={intent}
+                        key={intent.id}
+                        onOpen={onOpenBookingIntent}
+                      />
                     ))}
                   </div>
-                  {intent.remainingSteps.length > 0 && (
-                    <p className="remainingSteps">
-                      <b>Resta:</b> {intent.remainingSteps.join(' · ')}
-                    </p>
-                  )}
-                  <a
-                    href={intent.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => onOpenBookingIntent(intent)}
-                  >
-                    Apri senza rifare la ricerca ↗
-                  </a>
-                </article>
+                </section>
               ))}
             </section>
           ) : (

@@ -3,6 +3,7 @@ export type BookingComponent = 'flight' | 'hotel' | 'package' | 'other'
 export type BookingActionability =
   | 'prefilled_search'
   | 'exact_property'
+  | 'exact_itinerary'
   | 'checkout'
 
 export type BookingCandidate = {

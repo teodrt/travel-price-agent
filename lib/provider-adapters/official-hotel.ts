@@ -3,7 +3,14 @@ import {
   BookingIntent,
   BookingTrip,
 } from '../booking-types'
+import { isBookingHost } from './booking'
 import { isExpediaHost } from './expedia'
+import {
+  propertyIdentityIsEvidenced,
+  propertyNamesMatch,
+} from './property-identity'
+
+export { propertyNamesMatch } from './property-identity'
 
 function parseHttpUrl(value: string): URL | null {
   try {
@@ -30,44 +37,6 @@ function hasContextNumber(url: URL, value: number, keyPattern: RegExp) {
   ))
 }
 
-function significantTokens(value: string) {
-  const ignored = new Set([
-    'hotel',
-    'the',
-    'and',
-    'with',
-    'room',
-    'at',
-    'in',
-    'di',
-    'con',
-  ])
-  return value
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length >= 4 && !ignored.has(token))
-}
-
-export function propertyNamesMatch(candidateName: string, selectedName: string) {
-  const candidateTokens = significantTokens(candidateName)
-  const selectedTokens = significantTokens(selectedName)
-  if (!candidateTokens.length || !selectedTokens.length) return false
-  const matches = candidateTokens.filter((token) => selectedTokens.includes(token))
-  return matches.length >= Math.min(2, candidateTokens.length, selectedTokens.length)
-}
-
-function propertyIdentityIsEvidenced(
-  url: URL,
-  propertyName: string,
-  productId: string | null,
-) {
-  const text = normalizedUrlText(url).replace(/[^a-z0-9]+/g, ' ')
-  if (productId && text.includes(productId.toLowerCase())) return true
-  const tokens = significantTokens(propertyName)
-  const matches = tokens.filter((token) => text.includes(token))
-  return matches.length >= Math.min(2, tokens.length)
-}
-
 export function buildOfficialHotelIntent(
   candidate: BookingCandidate,
   trip: BookingTrip,
@@ -75,7 +44,14 @@ export function buildOfficialHotelIntent(
   preparedAt: string,
 ): BookingIntent | null {
   const url = parseHttpUrl(candidate.url)
-  if (!url || isExpediaHost(url.hostname) || isExpired(candidate.expiresAt, preparedAt)) {
+  if (
+    !url
+    || isBookingHost(url.hostname)
+    || isExpediaHost(url.hostname)
+    || /(^|\.)google\.[a-z.]+$/i.test(url.hostname)
+    || /(^|\.)skyscanner\.[a-z.]+$/i.test(url.hostname)
+    || isExpired(candidate.expiresAt, preparedAt)
+  ) {
     return null
   }
 
