@@ -17,6 +17,7 @@ const trip: BookingTrip = {
   adults: 2,
   children: 0,
   rooms: 1,
+  maxStops: 1,
 }
 
 const selection = {
@@ -172,4 +173,53 @@ test('rejects expired provider handoffs', () => {
 
   assert.equal(intents.length, 1)
   assert.equal(intents[0].provider, 'Expedia')
+})
+
+test('prepares a flight search with route, dates and passengers', () => {
+  const intents = prepareBookingIntents({
+    candidates: [],
+    trip: { ...trip, maxStops: 0 },
+    selected: {
+      title: 'Volo diretto BCN–Londra',
+      category: 'flight',
+      sources: [],
+    },
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.equal(intents.length, 1)
+  assert.equal(intents[0].component, 'flight')
+  const url = new URL(intents[0].url)
+  assert.equal(url.searchParams.get('FromAirport'), 'Barcelona')
+  assert.equal(url.searchParams.get('ToAirport'), 'London')
+  assert.equal(url.searchParams.get('FromDate'), trip.departureDate)
+  assert.equal(url.searchParams.get('ToDate'), trip.returnDate)
+  assert.equal(url.searchParams.get('NumAdult'), '2')
+  assert.equal(url.searchParams.get('Direct'), '1')
+})
+
+test('prepares package and hotel handoffs without losing the selected property', () => {
+  const intents = prepareBookingIntents({
+    candidates: [{
+      label: 'Thistle',
+      url: 'https://www.expedia.com/Hotel-Search?selected=113176254',
+      component: 'package',
+      provider: 'Expedia',
+      propertyName: 'Thistle London Piccadilly',
+    }],
+    trip,
+    selected: {
+      title: 'Volo diretto + Thistle London Piccadilly',
+      category: 'package',
+      sources: [],
+    },
+    preparedAt: '2026-07-27T10:00:00.000Z',
+  })
+
+  assert.deepEqual(intents.map((intent) => intent.component), ['package', 'hotel'])
+  const packageUrl = new URL(intents[0].url)
+  assert.equal(packageUrl.searchParams.get('FromAirport'), 'Barcelona')
+  assert.equal(packageUrl.searchParams.get('Destination'), 'London')
+  assert.equal(packageUrl.searchParams.get('HotelID'), '113176254')
+  assert.equal(packageUrl.searchParams.get('NumRoom'), '1')
 })

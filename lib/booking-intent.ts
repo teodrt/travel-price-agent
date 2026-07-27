@@ -41,6 +41,7 @@ export type BookingTrip = {
   adults: number
   children: number
   rooms: number
+  maxStops: number | null
 }
 
 export type BookingSelection = {
@@ -161,6 +162,81 @@ function buildExpediaIntent(
   }
 }
 
+function buildExpediaFlightIntent(
+  trip: BookingTrip,
+  preparedAt: string,
+): BookingIntent {
+  const url = new URL(
+    `https://www.expedia.com/go/flight/search/Roundtrip/${trip.departureDate}/${trip.returnDate}`,
+  )
+  url.searchParams.set('load', '1')
+  url.searchParams.set('FromAirport', trip.origin)
+  url.searchParams.set('ToAirport', trip.destination)
+  url.searchParams.set('FromDate', trip.departureDate)
+  url.searchParams.set('ToDate', trip.returnDate)
+  url.searchParams.set('NumAdult', String(trip.adults))
+  url.searchParams.set('NumChild', String(trip.children))
+  if (trip.maxStops === 0) url.searchParams.set('Direct', '1')
+
+  return {
+    id: 'expedia-flight-search',
+    label: `Cerca ${trip.origin}–${trip.destination} su Expedia`,
+    provider: 'Expedia',
+    component: 'flight',
+    actionability: 'prefilled_search',
+    url: url.toString(),
+    propertyId: null,
+    propertyName: null,
+    preservedFields: ['Rotta', 'Date', 'Passeggeri'],
+    remainingSteps: trip.children > 0
+      ? ['Confermare sul provider l’età dei minori', 'Scegliere il volo e pagare']
+      : ['Scegliere il volo e pagare'],
+    preparedAt,
+    expiresAt: null,
+  }
+}
+
+function buildExpediaPackageIntent(
+  trip: BookingTrip,
+  propertyId: string | null,
+  preparedAt: string,
+): BookingIntent {
+  const url = new URL(
+    `https://www.expedia.com/go/package/search/FlightHotel/${trip.departureDate}/${trip.returnDate}`,
+  )
+  url.searchParams.set('FromAirport', trip.origin)
+  url.searchParams.set('Destination', trip.destination)
+  url.searchParams.set('NumRoom', String(trip.rooms))
+  url.searchParams.set('NumAdult', String(trip.adults))
+  url.searchParams.set('NumChild', String(trip.children))
+  if (trip.maxStops === 0) url.searchParams.set('Direct', '1')
+  if (propertyId) url.searchParams.set('HotelID', propertyId)
+
+  return {
+    id: 'expedia-package-search',
+    label: `Apri volo + hotel ${trip.origin}–${trip.destination} su Expedia`,
+    provider: 'Expedia',
+    component: 'package',
+    actionability: 'prefilled_search',
+    url: url.toString(),
+    propertyId,
+    propertyName: null,
+    preservedFields: [
+      'Volo + hotel',
+      'Rotta',
+      'Date',
+      'Ospiti',
+      'Camere',
+      ...(propertyId ? ['Hotel selezionato'] : []),
+    ],
+    remainingSteps: trip.children > 0
+      ? ['Confermare sul provider l’età dei minori', 'Scegliere la combinazione e pagare']
+      : ['Scegliere la combinazione e pagare'],
+    preparedAt,
+    expiresAt: null,
+  }
+}
+
 function normalizedUrlText(url: URL) {
   return decodeURIComponent(url.toString()).toLowerCase()
 }
@@ -272,8 +348,10 @@ export function prepareBookingIntents({
   selected,
   preparedAt = new Date().toISOString(),
 }: PrepareBookingIntentsInput): BookingIntent[] {
-  const hotelSelection = selected.category === 'hotel' || selected.category === 'package'
-  if (!hotelSelection) return []
+  if (selected.category === 'insight' || selected.category === 'other') return []
+  if (selected.category === 'flight') {
+    return [buildExpediaFlightIntent(trip, preparedAt)]
+  }
 
   const matchingCandidate = candidates.find((candidate) => (
     candidate.propertyName
@@ -281,14 +359,17 @@ export function prepareBookingIntents({
   ))
   const propertyName = selected.category === 'hotel'
     ? selected.title.trim()
-    : matchingCandidate?.propertyName?.trim() || selected.title.trim() || trip.destination
-  const evidenceUrls = [
-    ...candidates
+    : matchingCandidate?.propertyName?.trim() || null
+  const matchingCandidateUrls = propertyName
+    ? candidates
       .filter((candidate) => (
         candidate.propertyName
         && propertyNamesMatch(candidate.propertyName, propertyName)
       ))
-      .map((candidate) => candidate.url),
+      .map((candidate) => candidate.url)
+    : []
+  const evidenceUrls = [
+    ...matchingCandidateUrls,
     ...selected.sources.map((source) => source.url),
   ]
   const propertyId = evidenceUrls
@@ -298,10 +379,17 @@ export function prepareBookingIntents({
     .find((value): value is string => Boolean(value)) ?? null
 
   const intents = candidates
-    .map((candidate) => officialHotelIntent(candidate, trip, propertyName, preparedAt))
+    .map((candidate) => propertyName
+      ? officialHotelIntent(candidate, trip, propertyName, preparedAt)
+      : null)
     .filter((intent): intent is BookingIntent => Boolean(intent))
 
-  intents.unshift(buildExpediaIntent(trip, propertyName, propertyId, preparedAt))
+  if (propertyName) {
+    intents.unshift(buildExpediaIntent(trip, propertyName, propertyId, preparedAt))
+  }
+  if (selected.category === 'package') {
+    intents.unshift(buildExpediaPackageIntent(trip, propertyId, preparedAt))
+  }
 
   const seen = new Set<string>()
   return intents.filter((intent) => {
