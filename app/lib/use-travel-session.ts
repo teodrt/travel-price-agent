@@ -10,11 +10,11 @@ import {
 } from './travel-session'
 import {
   clearTravelSession,
-  loadOrMigrateTravelSession,
+  loadTravelSession,
   persistTravelSession,
 } from './travel-session-storage'
 
-type ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark> = {
+type ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> = {
   stage: TravelSessionStage
   summary: string
   eventType: TravelSessionEventType
@@ -24,14 +24,16 @@ type ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark> = {
   selected?: TResult | null
   continuation?: TContinuation | null
   benchmark?: TBenchmark | null
+  profile?: TProfile | null
   refinement?: string
 }
 
-type SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark> = Partial<
+type SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> = Partial<
   Pick<
-    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
     | 'request'
     | 'decisionMode'
+    | 'profile'
     | 'stage'
     | 'tripSpec'
     | 'report'
@@ -47,28 +49,37 @@ export function useTravelSession<
   TReport = unknown,
   TContinuation = unknown,
   TBenchmark = unknown,
+  TProfile = unknown,
 >() {
   const [session, setSession] = useState<
-    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> | null
+    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> | null
   >(null)
   const [hydrated, setHydrated] = useState(false)
   const [restoredFromStorage, setRestoredFromStorage] = useState(false)
 
   useEffect(() => {
-    const restored = loadOrMigrateTravelSession<
+    const restored = loadTravelSession<
       TSpec,
       TResult,
       TReport,
       TContinuation,
-      TBenchmark
+      TBenchmark,
+      TProfile
     >(window.localStorage)
     setSession(restored)
     setRestoredFromStorage(Boolean(restored))
     setHydrated(true)
   }, [])
 
-  const startSession = useCallback((request: string) => {
-    const next = createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(request)
+  const startSession = useCallback((
+    request: string,
+    initial: SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> = {},
+  ) => {
+    const next = {
+      ...createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(request),
+      ...initial,
+      request,
+    }
     persistTravelSession(window.localStorage, next)
     setSession(next)
     setRestoredFromStorage(false)
@@ -76,11 +87,11 @@ export function useTravelSession<
   }, [])
 
   const patchSession = useCallback((
-    patch: SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+    patch: SessionPatch<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
   ) => {
     setSession((current) => {
       const base = current
-        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
+        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
           typeof patch.request === 'string' ? patch.request : '',
         )
       const next = {
@@ -94,11 +105,11 @@ export function useTravelSession<
   }, [])
 
   const applySessionUpdate = useCallback((
-    update: ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+    update: ApplySessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
   ) => {
     setSession((current) => {
       const base = current
-        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
+        ?? createTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>(
           update.request ?? '',
         )
       const next = updateTravelSession(base, {
@@ -109,6 +120,7 @@ export function useTravelSession<
         selected: update.selected,
         continuation: update.continuation,
         benchmark: update.benchmark,
+        profile: update.profile,
         refinement: update.refinement,
         event: { type: update.eventType, summary: update.summary },
       })

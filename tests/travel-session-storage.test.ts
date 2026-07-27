@@ -2,71 +2,101 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   ATLAS_SESSION_KEY,
-  LEGACY_SELECTED_TRIP_KEY,
   clearTravelSession,
-  loadOrMigrateTravelSession,
   loadTravelSession,
   persistTravelSession,
 } from '../app/lib/travel-session-storage'
-import { createTravelSession } from '../app/lib/travel-session'
+import { createTravelSession, updateTravelSession } from '../app/lib/travel-session'
 
 class MemoryStorage {
   private values = new Map<string, string>()
-  getItem(key: string) { return this.values.get(key) ?? null }
-  setItem(key: string, value: string) { this.values.set(key, value) }
-  removeItem(key: string) { this.values.delete(key) }
+  reads = 0
+
+  getItem(key: string) {
+    this.reads += 1
+    return this.values.get(key) ?? null
+  }
+
+  setItem(key: string, value: string) {
+    this.values.set(key, value)
+  }
+
+  removeItem(key: string) {
+    this.values.delete(key)
+  }
 }
 
-test('persists, loads and clears the active session', () => {
+test('persists, loads and clears the canonical session', () => {
   const storage = new MemoryStorage()
   const session = createTravelSession('Roma a settembre', '2026-07-26T12:00:00.000Z')
-  storage.setItem(LEGACY_SELECTED_TRIP_KEY, 'stale')
 
   persistTravelSession(storage, session)
   assert.equal(loadTravelSession(storage)?.id, session.id)
-  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
+  assert.equal(storage.reads, 1)
 
-  storage.setItem(LEGACY_SELECTED_TRIP_KEY, 'stale-again')
   clearTravelSession(storage)
   assert.equal(loadTravelSession(storage), null)
-  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
 })
 
-test('migrates the previous selected-trip format once', () => {
+test('restores the complete journey from one storage record', () => {
   const storage = new MemoryStorage()
-  storage.setItem(LEGACY_SELECTED_TRIP_KEY, JSON.stringify({
-    request: 'Londra weekend',
-    spec: { destination: 'Londra' },
-    selected: { title: 'Volo diretto + hotel centrale' },
-    savedAt: '2026-07-25T10:00:00.000Z',
-  }))
+  const draft = createTravelSession<
+    { destination: string },
+    { title: string },
+    { headline: string },
+    { state: string },
+    { estimatedRange: string },
+    { homeAirport: string }
+  >('Tokyo a novembre', '2026-07-26T12:00:00.000Z')
+  draft.decisionMode = 'comfort'
+  draft.profile = { homeAirport: 'BCN' }
+  const researched = updateTravelSession(draft, {
+    stage: 'researched',
+    tripSpec: { destination: 'Tokyo' },
+    report: { headline: 'Tre opzioni confrontate' },
+    refinement: 'Mantieni il volo diretto',
+    event: {
+      type: 'option_refined',
+      summary: 'Ricerca aggiornata con volo diretto.',
+    },
+  }, '2026-07-26T12:01:00.000Z')
+  const ready = updateTravelSession(researched, {
+    stage: 'ready',
+    selected: { title: 'Volo diretto e hotel centrale' },
+    continuation: { state: 'bookable' },
+    benchmark: { estimatedRange: '€2.400–€2.700' },
+    event: {
+      type: 'benchmark_completed',
+      summary: 'Benchmark completato.',
+    },
+  }, '2026-07-26T12:02:00.000Z')
 
-  const session = loadOrMigrateTravelSession<{ destination: string }, { title: string }, null>(storage)
+  persistTravelSession(storage, ready)
+  const restored = loadTravelSession<
+    { destination: string },
+    { title: string },
+    { headline: string },
+    { state: string },
+    { estimatedRange: string },
+    { homeAirport: string }
+  >(storage)
 
-  assert.equal(session?.stage, 'selected')
-  assert.equal(session?.tripSpec?.destination, 'Londra')
-  assert.equal(session?.selected?.title, 'Volo diretto + hotel centrale')
-  assert.equal(session?.events[0]?.type, 'session_restored')
-  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
+  assert.deepEqual(restored, ready)
+  assert.equal(restored?.request, 'Tokyo a novembre')
+  assert.equal(restored?.tripSpec?.destination, 'Tokyo')
+  assert.equal(restored?.report?.headline, 'Tre opzioni confrontate')
+  assert.equal(restored?.selected?.title, 'Volo diretto e hotel centrale')
+  assert.equal(restored?.continuation?.state, 'bookable')
+  assert.equal(restored?.benchmark?.estimatedRange, '€2.400–€2.700')
+  assert.deepEqual(restored?.refinementHistory, ['Mantieni il volo diretto'])
+  assert.equal(restored?.events.length, 2)
+  assert.equal(restored?.decisionMode, 'comfort')
+  assert.equal(restored?.profile?.homeAirport, 'BCN')
   assert.ok(storage.getItem(ATLAS_SESSION_KEY))
 })
 
-test('keeps the current session and removes stale legacy state', () => {
+test('returns null for malformed canonical state', () => {
   const storage = new MemoryStorage()
-  const current = createTravelSession('Tokyo', '2026-07-26T12:00:00.000Z')
-  persistTravelSession(storage, current)
-  storage.setItem(LEGACY_SELECTED_TRIP_KEY, JSON.stringify({
-    request: 'Parigi', spec: { destination: 'Parigi' }, selected: { title: 'Legacy' },
-  }))
-
-  const loaded = loadOrMigrateTravelSession(storage)
-  assert.equal(loaded?.id, current.id)
-  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
-})
-
-test('removes malformed legacy data instead of retrying forever', () => {
-  const storage = new MemoryStorage()
-  storage.setItem(LEGACY_SELECTED_TRIP_KEY, '{broken')
-  assert.equal(loadOrMigrateTravelSession(storage), null)
-  assert.equal(storage.getItem(LEGACY_SELECTED_TRIP_KEY), null)
+  storage.setItem(ATLAS_SESSION_KEY, '{broken')
+  assert.equal(loadTravelSession(storage), null)
 })

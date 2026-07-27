@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useState } from 'react'
 import { SearchComposer } from './components/travel/search-composer'
 import { SelectedJourney } from './components/travel/selected-journey'
 import { SessionRestoredNotice } from './components/travel/session-restored-notice'
@@ -60,11 +60,11 @@ export default function Home() {
     TravelResult,
     TravelReport,
     TravelContinuation,
-    TravelBenchmark
+    TravelBenchmark,
+    TravelProfile
   >()
   const [phase, setPhase] = useState<PagePhase>('idle')
   const [error, setError] = useState('')
-  const [profile, setProfile] = useState<TravelProfile>(DEFAULT_PROFILE)
   const [refinement, setRefinement] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [restoredNoticeDismissed, setRestoredNoticeDismissed] = useState(false)
@@ -75,30 +75,11 @@ export default function Home() {
   const selected = session?.selected ?? null
   const continuation = session?.continuation ?? null
   const benchmark = session?.benchmark ?? null
+  const profile = session?.profile ?? DEFAULT_PROFILE
   const persistedDecisionMode = session?.decisionMode ?? null
   const mode = isDecisionMode(persistedDecisionMode)
     ? persistedDecisionMode
     : 'best_value'
-
-  useEffect(() => {
-    try {
-      const persistedProfile = localStorage.getItem('atlas-travel-profile')
-      if (persistedProfile) {
-        setProfile({ ...DEFAULT_PROFILE, ...JSON.parse(persistedProfile) })
-      }
-    } catch {
-      // Invalid local preferences should not prevent the app from loading.
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!hydrated) return
-    try {
-      localStorage.setItem('atlas-travel-profile', JSON.stringify(profile))
-    } catch {
-      // Profile persistence is best effort.
-    }
-  }, [hydrated, profile])
 
   async function post<T>(body: unknown): Promise<T> {
     const response = await fetch('/api/research', {
@@ -123,7 +104,7 @@ export default function Home() {
     event.preventDefault()
     setError('')
     setPhase('interpreting')
-    startSession(request)
+    startSession(request, { decisionMode: mode, profile })
     try {
       const parsed = await post<TripSpec>({ action: 'interpret', request })
       applySessionUpdate({
@@ -271,7 +252,7 @@ export default function Home() {
   }
 
   function editRequest() {
-    startSession(request)
+    startSession(request, { decisionMode: mode, profile })
     setError('')
     setPhase('idle')
   }

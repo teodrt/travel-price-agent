@@ -28,11 +28,13 @@ export type TravelSession<
   TReport = unknown,
   TContinuation = unknown,
   TBenchmark = unknown,
+  TProfile = unknown,
 > = {
   version: 1
   id: string
   request: string
   decisionMode: string | null
+  profile: TProfile | null
   stage: TravelSessionStage
   tripSpec: TSpec | null
   report: TReport | null
@@ -45,11 +47,12 @@ export type TravelSession<
   updatedAt: string
 }
 
-type SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark> = Partial<
+type SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> = Partial<
   Pick<
-    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+    TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
     | 'request'
     | 'decisionMode'
+    | 'profile'
     | 'tripSpec'
     | 'report'
     | 'selected'
@@ -73,15 +76,17 @@ export function createTravelSession<
   TReport = unknown,
   TContinuation = unknown,
   TBenchmark = unknown,
+  TProfile = unknown,
 >(
   request = '',
   now = new Date().toISOString(),
-): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> {
   return {
     version: 1,
     id: makeId('trip'),
     request,
     decisionMode: null,
+    profile: null,
     stage: 'draft',
     tripSpec: null,
     report: null,
@@ -95,11 +100,18 @@ export function createTravelSession<
   }
 }
 
-export function updateTravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>(
-  session: TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>,
-  update: SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark>,
+export function updateTravelSession<
+  TSpec,
+  TResult,
+  TReport,
+  TContinuation,
+  TBenchmark,
+  TProfile,
+>(
+  session: TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
+  update: SessionUpdate<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>,
   now = new Date().toISOString(),
-): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> {
   const event: TravelSessionEvent = {
     ...update.event,
     id: makeId('event'),
@@ -112,6 +124,7 @@ export function updateTravelSession<TSpec, TResult, TReport, TContinuation, TBen
     decisionMode: update.decisionMode === undefined
       ? session.decisionMode
       : update.decisionMode,
+    profile: update.profile === undefined ? session.profile : update.profile,
     tripSpec: update.tripSpec === undefined ? session.tripSpec : update.tripSpec,
     report: update.report === undefined ? session.report : update.report,
     selected: update.selected === undefined ? session.selected : update.selected,
@@ -132,13 +145,14 @@ export function parseTravelSession<
   TReport = unknown,
   TContinuation = unknown,
   TBenchmark = unknown,
+  TProfile = unknown,
 >(
   value: string | null,
-): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark> | null {
+): TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile> | null {
   if (!value) return null
   try {
     const session = JSON.parse(value) as Partial<
-      TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>
+      TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>
     >
     if (
       session.version !== 1 ||
@@ -152,9 +166,10 @@ export function parseTravelSession<
     return {
       ...session,
       decisionMode: typeof session.decisionMode === 'string' ? session.decisionMode : null,
+      profile: session.profile ?? null,
       continuation: session.continuation ?? null,
       benchmark: session.benchmark ?? null,
-    } as TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark>
+    } as TravelSession<TSpec, TResult, TReport, TContinuation, TBenchmark, TProfile>
   } catch {
     return null
   }
